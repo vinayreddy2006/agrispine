@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import api from "../../../utils/api";
 import Swal from "sweetalert2";
 import { useTranslation } from "react-i18next";
-import { Check, ArrowLeft, Search, MoreVertical, X, CheckSquare, Image as ImageIcon, Pin } from "lucide-react";
+import { Check, ArrowLeft, Search, MoreVertical, X, CheckSquare, Image as ImageIcon, Pin, ChevronDown, Forward, Smile } from "lucide-react";
 import MessageInput from "./MessageInput";
 import MessageBubble from "./MessageBubble";
 import ChatSelectionHeader from "./ChatSelectionHeader";
@@ -53,6 +53,15 @@ const ChatWindow = ({ currentUser, conversation, socket, goBack, fetchConversati
     const [members, setMembers] = useState([]);
     const [typingUsers, setTypingUsers] = useState([]);
     const typingTimeoutRef = useRef(null);
+
+    const [highlightedMessageId, setHighlightedMessageId] = useState(null);
+    const [reactionInspectorMsg, setReactionInspectorMsg] = useState(null);
+    const [forwardingMessage, setForwardingMessage] = useState(null);
+    const [allConversations, setAllConversations] = useState([]);
+    const [forwardSearchQuery, setForwardSearchQuery] = useState("");
+    const [showScrollBottom, setShowScrollBottom] = useState(false);
+    const [unreadWhileScrolled, setUnreadWhileScrolled] = useState(0);
+    const messagesContainerRef = useRef(null);
 
     const getOtherParticipant = () => {
         if (conversation.isGroup) return null;
@@ -252,8 +261,111 @@ const ChatWindow = ({ currentUser, conversation, socket, goBack, fetchConversati
         fetchConversations();
     };
 
-    const reactToMessage = async (msgId, emoji) => { try { const token = localStorage.getItem("token"); const { data } = await api.put(`/chat/react/${msgId}`, { emoji }, { headers: { "auth-token": token } }); socket.emit("update_message", { message: data, conversationId: conversation._id }); } catch (err) {} setActiveMessageMenu(null); setShowReactionPicker(null); };
-    const removeReaction = async (msgId) => { try { const token = localStorage.getItem("token"); const { data } = await api.put(`/chat/react/remove/${msgId}`, {}, { headers: { "auth-token": token } }); socket.emit("update_message", { message: data, conversationId: conversation._id }); } catch (err) {} };
+    const reactToMessage = async (msgId, emoji) => {
+        try {
+            const token = localStorage.getItem("token");
+            const { data } = await api.put(`/chat/react/${msgId}`, { emoji }, { headers: { "auth-token": token } });
+            setMessages(prev => prev.map(m => m._id === msgId ? data : m));
+            socket.emit("update_message", { message: data, conversationId: conversation._id });
+        } catch (err) {}
+        setActiveMessageMenu(null);
+        setShowReactionPicker(null);
+    };
+
+    const removeReaction = async (msgId) => {
+        try {
+            const token = localStorage.getItem("token");
+            const { data } = await api.put(`/chat/react/remove/${msgId}`, {}, { headers: { "auth-token": token } });
+            setMessages(prev => prev.map(m => m._id === msgId ? data : m));
+            socket.emit("update_message", { message: data, conversationId: conversation._id });
+            if (reactionInspectorMsg?._id === msgId) {
+                setReactionInspectorMsg(null);
+            }
+        } catch (err) {}
+    };
+
+    const scrollToMessage = (targetId) => {
+        if (!targetId) return;
+        const el = document.getElementById(`msg-${targetId}`);
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setHighlightedMessageId(targetId);
+            setTimeout(() => setHighlightedMessageId(null), 1500);
+        }
+    };
+
+    const openForwardModal = async (msg) => {
+        setForwardingMessage(msg);
+        setForwardSearchQuery("");
+        try {
+            const token = localStorage.getItem("token");
+            const { data } = await api.get("/chat/conversations", { headers: { "auth-token": token } });
+            setAllConversations(data || []);
+        } catch (e) {
+            console.error("Failed to load conversations for forward", e);
+        }
+    };
+
+    const handleForwardMessage = async (targetConvId) => {
+        if (!forwardingMessage || !targetConvId) return;
+        try {
+            const messageData = {
+                senderId: currentUser.id || currentUser._id,
+                senderName: currentUser.name,
+                conversationId: targetConvId,
+                village: currentUser.village,
+                text: forwardingMessage.text || "",
+                image: forwardingMessage.image,
+                audio: forwardingMessage.audio,
+                file: forwardingMessage.file,
+                fileName: forwardingMessage.fileName,
+                fileSize: forwardingMessage.fileSize,
+                fileType: forwardingMessage.fileType,
+                createdAt: new Date()
+            };
+            socket.emit("send_message", messageData);
+            setForwardingMessage(null);
+            Swal.fire({
+                toast: true,
+                position: 'bottom',
+                icon: 'success',
+                title: t('village.msg_forwarded', { defaultValue: 'Message forwarded' }),
+                timer: 1500,
+                showConfirmButton: false
+            });
+            fetchConversations();
+        } catch (e) {
+            Swal.fire("Error", "Could not forward message", "error");
+        }
+    };
+
+    const handleMessagesScroll = (e) => {
+        const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+        const distance = scrollHeight - scrollTop - clientHeight;
+        if (distance > 180) {
+            setShowScrollBottom(true);
+        } else {
+            setShowScrollBottom(false);
+            setUnreadWhileScrolled(0);
+        }
+    };
+
+    const handleScrollToBottom = () => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        setShowScrollBottom(false);
+        setUnreadWhileScrolled(0);
+    };
+
+    useEffect(() => {
+        if (!socket) return;
+        const onNewMsg = (data) => {
+            if (showScrollBottom && data.senderId !== (currentUser.id || currentUser._id)) {
+                setUnreadWhileScrolled(c => c + 1);
+            }
+        };
+        socket.on("receive_message", onNewMsg);
+        return () => socket.off("receive_message", onNewMsg);
+    }, [socket, showScrollBottom, currentUser]);
     
     const pinMessage = async (msgId) => {
         try {
@@ -339,15 +451,18 @@ const ChatWindow = ({ currentUser, conversation, socket, goBack, fetchConversati
 
             {/* Pinned Message Banner */}
             {conversation.pinnedMessage && typeof conversation.pinnedMessage === 'object' && (
-                <div className="bg-surface/90 backdrop-blur border-b border-border px-4 py-2 flex items-center justify-between z-10 shadow-sm cursor-pointer">
+                <div 
+                    onClick={() => scrollToMessage(conversation.pinnedMessage._id || conversation.pinnedMessage)}
+                    className="bg-surface/90 backdrop-blur border-b border-border px-4 py-2 flex items-center justify-between z-10 shadow-sm cursor-pointer hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 transition-colors"
+                >
                     <div className="flex items-center gap-2 overflow-hidden">
-                        <Pin className="w-4 h-4 text-primary shrink-0" />
+                        <Pin className="w-4 h-4 text-emerald-600 shrink-0" />
                         <div className="text-xs">
-                            <span className="font-semibold text-primary">Pinned:</span>
+                            <span className="font-semibold text-emerald-600">Pinned:</span>
                             <span className="text-text-secondary ml-1 truncate">{conversation.pinnedMessage.text || "Attachment"}</span>
                         </div>
                     </div>
-                    <X className="w-4 h-4 text-text-muted cursor-pointer hover:text-text-primary shrink-0" onClick={unpinMessage} />
+                    <X className="w-4 h-4 text-text-muted cursor-pointer hover:text-text-primary shrink-0" onClick={(e) => { e.stopPropagation(); unpinMessage(); }} />
                 </div>
             )}
 
@@ -364,7 +479,12 @@ const ChatWindow = ({ currentUser, conversation, socket, goBack, fetchConversati
             )}
 
             {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-2 md:px-4 pt-4 pb-2 relative z-10" onClick={() => { setHeaderMenuOpen(false); setActiveMessageMenu(null); setShowInputEmoji(false); setShowReactionPicker(null); setSelectionMenuOpen(false); }}>
+            <div 
+                ref={messagesContainerRef}
+                onScroll={handleMessagesScroll}
+                className="flex-1 overflow-y-auto px-2 md:px-4 pt-4 pb-2 relative z-10" 
+                onClick={() => { setHeaderMenuOpen(false); setActiveMessageMenu(null); setShowInputEmoji(false); setShowReactionPicker(null); setSelectionMenuOpen(false); }}
+            >
                 {Object.keys(groupedMessages).map((date) => (
                     <div key={date}>
                         <div className="sticky top-2 z-30 flex justify-center mb-4 pointer-events-none"><span className="bg-white/90 dark:bg-gray-800/90 text-gray-600 dark:text-gray-300 text-xs font-medium px-3 py-1 rounded-full shadow-sm border border-gray-100 dark:border-gray-700">{date}</span></div>
@@ -390,6 +510,10 @@ const ChatWindow = ({ currentUser, conversation, socket, goBack, fetchConversati
                                     starMessage={starMessage} setReplyingTo={setReplyingTo} currentUser={currentUser}
                                     searchQuery={searchQuery} t={t} isConsecutive={isConsecutive} handleVotePoll={handleVotePoll}
                                     setShowPollInfo={setShowPollInfo}
+                                    highlightedMessageId={highlightedMessageId}
+                                    onScrollToMessage={scrollToMessage}
+                                    onOpenReactionsInspector={setReactionInspectorMsg}
+                                    onOpenForward={openForwardModal}
                                 />
                             );
                         })}
@@ -448,6 +572,159 @@ const ChatWindow = ({ currentUser, conversation, socket, goBack, fetchConversati
                 AGRI_THEMES={AGRI_THEMES} 
                 t={t} 
             />
+
+            {/* Scroll to bottom floating button */}
+            {showScrollBottom && (
+                <button
+                    onClick={handleScrollToBottom}
+                    className="absolute bottom-20 right-6 z-30 p-2.5 bg-surface dark:bg-gray-800 text-text-primary border border-border shadow-xl rounded-full hover:scale-105 active:scale-95 transition-all flex items-center justify-center animate-in fade-in slide-in-from-bottom-2"
+                    title={t('village.jump_to_bottom', { defaultValue: "Jump to bottom" })}
+                >
+                    <ChevronDown className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                    {unreadWhileScrolled > 0 && (
+                        <span className="absolute -top-1.5 -right-1.5 bg-emerald-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center animate-bounce shadow">
+                            {unreadWhileScrolled}
+                        </span>
+                    )}
+                </button>
+            )}
+
+            {/* Reactions Inspector Modal */}
+            {reactionInspectorMsg && (
+                <div 
+                    className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+                    onClick={() => setReactionInspectorMsg(null)}
+                >
+                    <div 
+                        className="bg-surface dark:bg-gray-800 rounded-2xl shadow-2xl border border-border max-w-sm w-full p-4 animate-in zoom-in-95"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
+                            <div className="flex items-center gap-2">
+                                <Smile className="w-5 h-5 text-emerald-600" />
+                                <h3 className="font-bold text-base text-text-primary">{t('village.reactions', { defaultValue: 'Reactions' })}</h3>
+                                <span className="text-xs bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 font-semibold px-2 py-0.5 rounded-full">
+                                    {reactionInspectorMsg.reactions?.length || 0}
+                                </span>
+                            </div>
+                            <button 
+                                onClick={() => setReactionInspectorMsg(null)}
+                                className="p-1 rounded-full hover:bg-background text-text-muted hover:text-text-primary"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="flex flex-col gap-2 max-h-64 overflow-y-auto pr-1">
+                            {reactionInspectorMsg.reactions?.map((r, i) => {
+                                const rUserId = (r.user?._id || r.user)?.toString();
+                                const isMyReaction = rUserId === (currentUser.id || currentUser._id)?.toString();
+                                const reactorName = isMyReaction ? t('village.you_tap_to_remove', { defaultValue: 'You • Tap to remove' }) : (r.user?.name || 'Farmer');
+                                return (
+                                    <div
+                                        key={i}
+                                        onClick={() => {
+                                            if (isMyReaction) {
+                                                removeReaction(reactionInspectorMsg._id);
+                                            }
+                                        }}
+                                        className={`flex items-center justify-between p-2 rounded-xl transition-all ${
+                                            isMyReaction 
+                                                ? "bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/50 cursor-pointer hover:bg-emerald-100 dark:hover:bg-emerald-900/40" 
+                                                : "hover:bg-background"
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900 flex items-center justify-center font-bold text-xs text-emerald-800 dark:text-emerald-200 overflow-hidden shrink-0">
+                                                {r.user?.avatar ? (
+                                                    <img src={getFileUrl(r.user.avatar)} className="w-full h-full object-cover" alt="" />
+                                                ) : (
+                                                    (r.user?.name || 'F')[0].toUpperCase()
+                                                )}
+                                            </div>
+                                            <div className="truncate">
+                                                <p className={`text-sm truncate ${isMyReaction ? "font-bold text-emerald-700 dark:text-emerald-400" : "font-medium text-text-primary"}`}>
+                                                    {reactorName}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <span className="text-xl shrink-0 ml-2">{r.emoji}</span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Forward Message Modal */}
+            {forwardingMessage && (
+                <div 
+                    className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+                    onClick={() => setForwardingMessage(null)}
+                >
+                    <div 
+                        className="bg-surface dark:bg-gray-800 rounded-2xl shadow-2xl border border-border max-w-md w-full p-4 animate-in zoom-in-95 flex flex-col max-h-[80vh]"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
+                            <div className="flex items-center gap-2">
+                                <Forward className="w-5 h-5 text-emerald-600" />
+                                <h3 className="font-bold text-base text-text-primary">{t('village.forward_to', { defaultValue: 'Forward to...' })}</h3>
+                            </div>
+                            <button 
+                                onClick={() => setForwardingMessage(null)}
+                                className="p-1 rounded-full hover:bg-background text-text-muted hover:text-text-primary"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="mb-3">
+                            <SearchInput
+                                placeholder="Search conversations..."
+                                value={forwardSearchQuery}
+                                onChange={(e) => setForwardSearchQuery(e.target.value)}
+                            />
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto flex flex-col gap-1 pr-1">
+                            {allConversations
+                                .filter(c => {
+                                    if (!forwardSearchQuery.trim()) return true;
+                                    const name = c.isGroup ? c.groupName : c.participants?.map(p => p.name).join(' ');
+                                    return name?.toLowerCase().includes(forwardSearchQuery.toLowerCase());
+                                })
+                                .map(conv => {
+                                    const otherP = conv.isGroup ? null : (conv.participants?.find(p => p._id !== (currentUser.id || currentUser._id)) || currentUser);
+                                    const cName = conv.isGroup ? conv.groupName : (otherP?.name || "Farmer");
+                                    const cIcon = conv.isGroup ? conv.groupIcon : getAvatarUrl(otherP);
+
+                                    return (
+                                        <div 
+                                            key={conv._id}
+                                            onClick={() => handleForwardMessage(conv._id)}
+                                            className="flex items-center justify-between p-2.5 rounded-xl hover:bg-background cursor-pointer transition-colors border border-transparent hover:border-border"
+                                        >
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div className="w-10 h-10 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center overflow-hidden font-bold text-sm shrink-0">
+                                                    {cIcon ? <img src={cIcon} className="w-full h-full object-cover" alt="" /> : cName[0]?.toUpperCase()}
+                                                </div>
+                                                <div className="truncate">
+                                                    <p className="font-semibold text-sm text-text-primary truncate">{cName}</p>
+                                                    <p className="text-xs text-text-muted truncate">{conv.isGroup ? 'Group' : (otherP?.village || 'Village')}</p>
+                                                </div>
+                                            </div>
+                                            <button className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition shrink-0">
+                                                {t('village.forward', { defaultValue: 'Forward' })}
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

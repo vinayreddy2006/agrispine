@@ -37,11 +37,13 @@ try {
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const SIDEBAR_WIDTH = Math.min(SCREEN_WIDTH * 0.82, 320);
 
-const GramSathiScreen = ({ navigation }) => {
+const GramSathiScreen = ({ navigation, route }) => {
   const { t, language } = useTranslation();
+  const routeParams = route?.params || {};
 
   // State: sessionId null by default => Always start with a new, empty chat
   const [sessionId, setSessionId] = useState(null);
+  const [passedContext, setPassedContext] = useState(routeParams.passedPageContext || null);
   const [chatList, setChatList] = useState([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
@@ -87,7 +89,7 @@ const GramSathiScreen = ({ navigation }) => {
   });
 
   const [messages, setMessages] = useState([getWelcomeMessage()]);
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState(routeParams.initialPrompt || '');
   const [loading, setLoading] = useState(false);
   const [speakingMessageIndex, setSpeakingMessageIndex] = useState(null);
   const [actionLoadingId, setActionLoadingId] = useState(null);
@@ -106,6 +108,21 @@ const GramSathiScreen = ({ navigation }) => {
 
   const flatListRef = useRef(null);
   const recordingTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (route?.params?.initialPrompt) {
+      setInputText(route.params.initialPrompt);
+    }
+    if (route?.params?.passedPageContext) {
+      setPassedContext(route.params.passedPageContext);
+    }
+    if (route?.params?.autoStartVoice) {
+      const timer = setTimeout(() => {
+        startRecording();
+      }, 350);
+      return () => clearTimeout(timer);
+    }
+  }, [route?.params?.initialPrompt, route?.params?.passedPageContext, route?.params?.autoStartVoice]);
 
   const suggestedPrompts = [
     language === 'te'
@@ -398,6 +415,7 @@ const GramSathiScreen = ({ navigation }) => {
         sessionId: currentId,
         message: text,
         language: language || 'en',
+        currentPageContext: passedContext,
       });
 
       const aiReply = {
@@ -844,6 +862,21 @@ const GramSathiScreen = ({ navigation }) => {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
+        {/* Contextual Module Badge */}
+        {passedContext && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 7, backgroundColor: '#ECFDF5', borderBottomWidth: 1, borderBottomColor: '#A7F3D0' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+              <MaterialCommunityIcons name="sparkles" size={14} color="#059669" />
+              <Text style={{ fontSize: 12, fontWeight: '600', color: '#065F46' }} numberOfLines={1}>
+                {t('ai.context_active', 'Context')}: {passedContext.label || passedContext.module}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => setPassedContext(null)} style={{ padding: 2 }}>
+              <MaterialCommunityIcons name="close" size={16} color="#059669" />
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Messages List */}
         <FlatList
           ref={flatListRef}

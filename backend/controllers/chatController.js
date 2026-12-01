@@ -83,7 +83,10 @@ export const getConversationMessages = async (req, res) => {
         const messages = await Message.find({
             conversationId,
             deletedBy: { $ne: req.user.id }
-        }).populate("poll").sort({ createdAt: 1 });
+        })
+        .populate("poll")
+        .populate("reactions.user", "name avatar")
+        .sort({ createdAt: 1 });
 
         res.json(messages);
     } catch (error) {
@@ -131,9 +134,11 @@ export const reactToMessage = async (req, res) => {
     try {
         const { emoji } = req.body;
         const msg = await Message.findById(req.params.id);
-        msg.reactions = msg.reactions.filter(r => r.user.toString() !== req.user.id);
+        if (!msg) return res.status(404).send("Not Found");
+        msg.reactions = msg.reactions.filter(r => (r.user?._id || r.user)?.toString() !== req.user.id);
         msg.reactions.push({ user: req.user.id, emoji });
         await msg.save();
+        await msg.populate("reactions.user", "name avatar");
         res.json(msg);
     } catch (error) {
         res.status(500).json({ message: "Server Error" });
@@ -145,8 +150,9 @@ export const removeReaction = async (req, res) => {
     try {
         const msg = await Message.findById(req.params.id);
         if (!msg) return res.status(404).send("Not Found");
-        msg.reactions = msg.reactions.filter(r => r.user.toString() !== req.user.id);
+        msg.reactions = msg.reactions.filter(r => (r.user?._id || r.user)?.toString() !== req.user.id);
         await msg.save();
+        await msg.populate("reactions.user", "name avatar");
         res.json(msg);
     } catch (error) {
         res.status(500).json({ message: "Server Error" });

@@ -9,6 +9,15 @@
     "splash": {
       "backgroundColor": "#16A34A"
     },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/a16df779-f1e1-4996-8204-99cbc47cbdf3",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "ios": {
       "supportsTablet": true
     },
@@ -17,11 +26,35 @@
         "backgroundColor": "#16A34A",
         "foregroundImage": "./assets/android-icon-foreground.png"
       },
-      "package": "com.agrispine.mobile",
-      "softwareKeyboardLayoutMode": "resize"
+      "package": "com.agrispine.app",
+      "softwareKeyboardLayoutMode": "resize",
+      "usesCleartextTraffic": true,
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ]
     },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "AgriSpine needs access to your photos to upload crop images and machinery documents."
+        }
+      ]
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "a16df779-f1e1-4996-8204-99cbc47cbdf3"
+      }
     }
   }
 }

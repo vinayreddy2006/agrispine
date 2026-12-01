@@ -15,6 +15,8 @@ import {
   ScrollView,
   Linking,
   Image,
+  PanResponder,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -32,6 +34,79 @@ import { formatTime } from '../../utils/formatters';
 import { resolveMediaUrl } from '../../utils/mediaUtils';
 
 const QUICK_EMOJIS = ['👍', '❤️', '🌾', '🚜', '👏', '🙏'];
+
+const SwipeableMessageRow = ({ item, onReply, onForward, children }) => {
+  const pan = useRef(new Animated.Value(0)).current;
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        return Math.abs(gestureState.dx) > 15 && Math.abs(gestureState.dy) < 15;
+      },
+      onPanResponderMove: (_, gestureState) => {
+        const clamped = Math.max(-80, Math.min(80, gestureState.dx * 0.7));
+        pan.setValue(clamped);
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dx < -55) {
+          Animated.spring(pan, { toValue: 0, useNativeDriver: true, tension: 40, friction: 6 }).start();
+          if (onReply) onReply(item);
+        } else if (gestureState.dx > 55) {
+          Animated.spring(pan, { toValue: 0, useNativeDriver: true, tension: 40, friction: 6 }).start();
+          if (onForward) onForward(item);
+        } else {
+          Animated.spring(pan, { toValue: 0, useNativeDriver: true, tension: 40, friction: 6 }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(pan, { toValue: 0, useNativeDriver: true }).start();
+      },
+    })
+  ).current;
+
+  const replyOpacity = pan.interpolate({
+    inputRange: [-60, -20, 0],
+    outputRange: [1, 0.4, 0],
+    extrapolate: 'clamp',
+  });
+
+  const forwardOpacity = pan.interpolate({
+    inputRange: [0, 20, 60],
+    outputRange: [0, 0.4, 1],
+    extrapolate: 'clamp',
+  });
+
+  return (
+    <View style={{ width: '100%', position: 'relative' }}>
+      <Animated.View
+        style={[
+          styles.swipeActionIndicator,
+          styles.swipeReplyIndicator,
+          { opacity: replyOpacity },
+        ]}
+      >
+        <MaterialCommunityIcons name="reply" size={22} color="#10B981" />
+      </Animated.View>
+
+      <Animated.View
+        style={[
+          styles.swipeActionIndicator,
+          styles.swipeForwardIndicator,
+          { opacity: forwardOpacity },
+        ]}
+      >
+        <MaterialCommunityIcons name="share" size={22} color="#10B981" />
+      </Animated.View>
+
+      <Animated.View
+        style={{ transform: [{ translateX: pan }] }}
+        {...panResponder.panHandlers}
+      >
+        {children}
+      </Animated.View>
+    </View>
+  );
+};
 
 const ChatScreen = ({ route, navigation }) => {
   const {
@@ -84,6 +159,14 @@ const ChatScreen = ({ route, navigation }) => {
   const [uploadError, setUploadError] = useState(null);
 
   const flatListRef = useRef(null);
+  const inputRef = useRef(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState(null);
+  const [isReactionInspectorOpen, setIsReactionInspectorOpen] = useState(false);
+  const [reactionInspectorMsg, setReactionInspectorMsg] = useState(null);
+  const [isForwardModalOpen, setIsForwardModalOpen] = useState(false);
+  const [forwardingMessage, setForwardingMessage] = useState(null);
+  const [forwardConversations, setForwardConversations] = useState([]);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
   const currentUserId = user?._id || user?.id;
 
   // 1. Auto-resolve conversation ID if navigating from outside (e.g. Machine Details with farmerId)
@@ -546,8 +629,18 @@ const ChatScreen = ({ route, navigation }) => {
     }
   };
 
-  // 9. Message Actions: React, Star, Delete, Reply
+  // 9. Message Actions: React, Star, Delete, Reply, Forward, Copy
+  const handleReply = (msg) => {
+    if (!msg) return;
+    setIsActionModalOpen(false);
+    setReplyingTo(msg);
+    setTimeout(() => {
+      inputRef.current?.focus();
+    }, 100);
+  };
+
   const handleReact = async (msg, emoji) => {
+    if (!msg) return;
     try {
       const updated = await chatService.reactToMessage(msg._id, emoji);
       if (socket && isConnected) {
@@ -560,6 +653,88 @@ const ChatScreen = ({ route, navigation }) => {
     } catch (e) {
       console.log('Reaction error:', e);
     }
+  };
+
+  const handleRemoveReaction = async (msgId) => {
+    if (!msgId) return;
+    try {
+      const updated = await chatService.removeReaction(msgId);
+      if (socket && isConnected) {
+        socket.emit('update_message', { message: updated, conversationId });
+      }
+      setMessages((prev) =>
+        prev.map((m) => (m._id === msgId ? updated : m))
+      );
+      setIsActionModalOpen(false);
+      setIsReactionInspectorOpen(false);
+    } catch (e) {
+      console.log('Remove reaction error:', e);
+    }
+  };
+
+  const handleOpenForward = async (msg) => {
+    if (!msg) return;
+    setForwardingMessage(msg);
+    setIsActionModalOpen(false);
+    setIsForwardModalOpen(true);
+    try {
+      const res = await chatService.getConversations();
+      if (Array.isArray(res)) {
+        setForwardConversations(res);
+      }
+    } catch (err) {
+      console.log('Error fetching forward conversations:', err);
+    }
+  };
+
+  const handleSendForward = async (targetConvId) => {
+    if (!forwardingMessage || !targetConvId) return;
+    try {
+      const payload = {
+        senderId: currentUserId,
+        senderName: user?.name || 'Farmer',
+        village: user?.village || '',
+        conversationId: targetConvId,
+        text: forwardingMessage.text || '',
+        image: forwardingMessage.image,
+        audio: forwardingMessage.audio,
+        file: forwardingMessage.file,
+        fileName: forwardingMessage.fileName,
+        fileSize: forwardingMessage.fileSize,
+        fileType: forwardingMessage.fileType,
+      };
+      if (socket && isConnected) {
+        socket.emit('send_message', payload);
+      }
+      setIsForwardModalOpen(false);
+      setForwardingMessage(null);
+      Alert.alert(
+        'Forwarded',
+        t('chat_ui.msg_forwarded') || 'Message forwarded successfully'
+      );
+    } catch (err) {
+      Alert.alert('Error', 'Could not forward message');
+    }
+  };
+
+  const handleCopyMessage = async (msg) => {
+    if (!msg?.text) return;
+    try {
+      const Clipboard = require('expo-clipboard');
+      if (Clipboard?.setStringAsync) {
+        await Clipboard.setStringAsync(msg.text);
+      }
+    } catch (e) {
+      try {
+        const { Share } = require('react-native');
+        await Share.share({ message: msg.text });
+      } catch (err) {}
+    }
+    setIsActionModalOpen(false);
+    Alert.alert(
+      'Copied',
+      t('chat_ui.msg_copied') || 'Message copied to clipboard'
+    );
   };
 
   const handleToggleStar = async (msg) => {
@@ -698,166 +873,204 @@ const ChatScreen = ({ route, navigation }) => {
     const isStarred =
       Array.isArray(item.starredBy) && item.starredBy.includes(currentUserId);
     const hasReactions = Array.isArray(item.reactions) && item.reactions.length > 0;
+    const isSelected = selectedMessage?._id === item._id && isActionModalOpen;
+    const isFlashed = highlightedMessageId === item._id;
 
     return (
-      <TouchableOpacity
-        activeOpacity={0.9}
-        onLongPress={() => {
-          setSelectedMessage(item);
-          setIsActionModalOpen(true);
-        }}
+      <View
         style={[
-          styles.messageRow,
-          isMe ? styles.messageRowRight : styles.messageRowLeft,
+          styles.messageRowContainer,
+          (isSelected || isFlashed) && styles.messageRowContainerHighlighted,
         ]}
       >
-        {!isMe && (
-          <Avatar
-            source={item.senderImage}
-            name={item.senderName || 'Farmer'}
-            size={32}
-            style={{ marginRight: 8, alignSelf: 'flex-end', marginBottom: 4 }}
-          />
-        )}
-
-        <View
-          style={[
-            styles.messageBubble,
-            isMe ? styles.bubbleMe : styles.bubbleOther,
-            item.isDeleted && styles.bubbleDeleted,
-          ]}
+        <SwipeableMessageRow
+          item={item}
+          onReply={handleReply}
+          onForward={handleOpenForward}
         >
-          {/* Sender label for group chat */}
-          {isGroup && !isMe && !item.isDeleted && (
-            <Text style={styles.groupSenderLabel}>
-              {item.senderName} {item.village ? `(${item.village})` : ''}
-            </Text>
-          )}
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onLongPress={() => {
+              setSelectedMessage(item);
+              setIsActionModalOpen(true);
+            }}
+            style={[
+              styles.messageRow,
+              isMe ? styles.messageRowRight : styles.messageRowLeft,
+            ]}
+          >
+            {!isMe && (
+              <Avatar
+                source={item.senderImage}
+                name={item.senderName || 'Farmer'}
+                size={32}
+                style={{ marginRight: 8, alignSelf: 'flex-end', marginBottom: 4 }}
+              />
+            )}
 
-          {/* Replying quote preview */}
-          {item.replyText ? (
-            <View style={styles.replyQuoteBanner}>
-              <View style={styles.replyQuoteBar} />
-              <Text style={styles.replyQuoteText} numberOfLines={2}>
-                {item.replyText}
-              </Text>
-            </View>
-          ) : null}
-
-          {/* Poll Component */}
-          {item.poll ? renderPollCard(item.poll, isMe) : null}
-
-          {/* Image Component */}
-          {item.image ? (
-            <AppImage
-              source={item.image}
-              style={styles.messageImage}
-              fallbackType="generic"
-              enablePreview
-              borderRadius={12}
-            />
-          ) : null}
-
-          {/* Document / File Component */}
-          {item.file ? (
-            <TouchableOpacity
-              style={styles.fileContainer}
-              onPress={() => {
-                const url = resolveMediaUrl(item.file);
-                if (url) Linking.openURL(url);
-              }}
+            <View
+              style={[
+                styles.messageBubble,
+                isMe ? styles.bubbleMe : styles.bubbleOther,
+                item.isDeleted && styles.bubbleDeleted,
+              ]}
             >
-              <MaterialCommunityIcons name="file-document" size={28} color={colors.primary} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.fileName} numberOfLines={1}>
-                  {item.fileName || 'Attachment'}
+              {/* Sender label for group chat */}
+              {isGroup && !isMe && !item.isDeleted && (
+                <Text style={styles.groupSenderLabel}>
+                  {item.senderName} {item.village ? `(${item.village})` : ''}
                 </Text>
-                <Text style={styles.fileMeta}>
-                  {item.fileSize ? `${Math.round(item.fileSize / 1024)} KB` : 'Tap to open/download'}
+              )}
+
+              {/* Replying quote preview */}
+              {item.replyText ? (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    if (item.replyTo) {
+                      const idx = messages.findIndex((m) => m._id === item.replyTo);
+                      if (idx !== -1) {
+                        flatListRef.current?.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
+                        setHighlightedMessageId(item.replyTo);
+                        setTimeout(() => setHighlightedMessageId(null), 1500);
+                      }
+                    }
+                  }}
+                  style={styles.replyQuoteBanner}
+                >
+                  <View style={styles.replyQuoteBar} />
+                  <Text style={styles.replyQuoteText} numberOfLines={2}>
+                    {item.replyText}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+
+              {/* Poll Component */}
+              {item.poll ? renderPollCard(item.poll, isMe) : null}
+
+              {/* Image Component */}
+              {item.image ? (
+                <AppImage
+                  source={item.image}
+                  style={styles.messageImage}
+                  fallbackType="generic"
+                  enablePreview
+                  borderRadius={12}
+                />
+              ) : null}
+
+              {/* Document / File Component */}
+              {item.file ? (
+                <TouchableOpacity
+                  style={styles.fileContainer}
+                  onPress={() => {
+                    const url = resolveMediaUrl(item.file);
+                    if (url) Linking.openURL(url);
+                  }}
+                >
+                  <MaterialCommunityIcons name="file-document" size={28} color={colors.primary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fileName} numberOfLines={1}>
+                      {item.fileName || 'Attachment'}
+                    </Text>
+                    <Text style={styles.fileMeta}>
+                      {item.fileSize ? `${Math.round(item.fileSize / 1024)} KB` : 'Tap to open/download'}
+                    </Text>
+                  </View>
+                  <MaterialCommunityIcons name="download" size={20} color={colors.textSecondary} />
+                </TouchableOpacity>
+              ) : null}
+
+              {/* Audio Component */}
+              {item.audio ? (
+                <View style={styles.audioRow}>
+                  <MaterialCommunityIcons name="microphone" size={22} color={colors.primary} />
+                  <Text style={styles.audioText}>Voice Note</Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const url = resolveMediaUrl(item.audio);
+                      if (url) Linking.openURL(url);
+                    }}
+                  >
+                    <MaterialCommunityIcons name="play-circle" size={28} color={colors.primary} />
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
+              {/* Text Content or Media Caption */}
+              {item.text ? (
+                <Text
+                  style={[
+                    styles.messageText,
+                    (item.image || item.file || item.audio) && { marginTop: 6 },
+                    isMe ? styles.messageTextMe : styles.messageTextOther,
+                    item.isDeleted && styles.deletedText,
+                  ]}
+                >
+                  {item.text}
                 </Text>
+              ) : null}
+
+              {/* Bottom Timestamp & Read/Star Icons */}
+              <View style={styles.messageFooter}>
+                {isStarred && (
+                  <MaterialCommunityIcons
+                    name="star"
+                    size={12}
+                    color="#F59E0B"
+                    style={{ marginRight: 4 }}
+                  />
+                )}
+                <Text
+                  style={[
+                    styles.messageTime,
+                    isMe ? styles.timeMe : styles.timeOther,
+                  ]}
+                >
+                  {item.createdAt ? formatTime(item.createdAt) : ''}
+                </Text>
+                {isMe && !item.isDeleted && (
+                  <MaterialCommunityIcons
+                    name={
+                      Array.isArray(item.readBy) && item.readBy.length > 1
+                        ? 'check-all'
+                        : 'check'
+                    }
+                    size={14}
+                    color={
+                      Array.isArray(item.readBy) && item.readBy.length > 1
+                        ? '#38BDF8'
+                        : '#94A3B8'
+                    }
+                    style={{ marginLeft: 3 }}
+                  />
+                )}
               </View>
-              <MaterialCommunityIcons name="download" size={20} color={colors.textSecondary} />
-            </TouchableOpacity>
-          ) : null}
 
-          {/* Audio Component */}
-          {item.audio ? (
-            <View style={styles.audioRow}>
-              <MaterialCommunityIcons name="microphone" size={22} color={colors.primary} />
-              <Text style={styles.audioText}>Voice Note</Text>
-              <TouchableOpacity
-                onPress={() => {
-                  const url = resolveMediaUrl(item.audio);
-                  if (url) Linking.openURL(url);
-                }}
-              >
-                <MaterialCommunityIcons name="play-circle" size={28} color={colors.primary} />
-              </TouchableOpacity>
+              {/* Reactions Row */}
+              {hasReactions && (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    setReactionInspectorMsg(item);
+                    setIsReactionInspectorOpen(true);
+                  }}
+                  style={styles.reactionsBadge}
+                >
+                  {item.reactions.map((r, i) => (
+                    <Text key={i} style={styles.reactionEmoji}>
+                      {r.emoji}
+                    </Text>
+                  ))}
+                  {item.reactions.length > 1 && (
+                    <Text style={styles.reactionBadgeCount}>{item.reactions.length}</Text>
+                  )}
+                </TouchableOpacity>
+              )}
             </View>
-          ) : null}
-
-          {/* Text Content or Media Caption */}
-          {item.text ? (
-            <Text
-              style={[
-                styles.messageText,
-                (item.image || item.file || item.audio) && { marginTop: 6 },
-                isMe ? styles.messageTextMe : styles.messageTextOther,
-                item.isDeleted && styles.deletedText,
-              ]}
-            >
-              {item.text}
-            </Text>
-          ) : null}
-
-          {/* Bottom Timestamp & Read/Star Icons */}
-          <View style={styles.messageFooter}>
-            {isStarred && (
-              <MaterialCommunityIcons
-                name="star"
-                size={12}
-                color="#F59E0B"
-                style={{ marginRight: 4 }}
-              />
-            )}
-            <Text
-              style={[
-                styles.messageTime,
-                isMe ? styles.timeMe : styles.timeOther,
-              ]}
-            >
-              {item.createdAt ? formatTime(item.createdAt) : ''}
-            </Text>
-            {isMe && !item.isDeleted && (
-              <MaterialCommunityIcons
-                name={
-                  Array.isArray(item.readBy) && item.readBy.length > 1
-                    ? 'check-all'
-                    : 'check'
-                }
-                size={14}
-                color={
-                  Array.isArray(item.readBy) && item.readBy.length > 1
-                    ? '#38BDF8'
-                    : '#94A3B8'
-                }
-                style={{ marginLeft: 3 }}
-              />
-            )}
-          </View>
-
-          {/* Reactions Row */}
-          {hasReactions && (
-            <View style={styles.reactionsBadge}>
-              {item.reactions.map((r, i) => (
-                <Text key={i} style={styles.reactionEmoji}>
-                  {r.emoji}
-                </Text>
-              ))}
-            </View>
-          )}
-        </View>
-      </TouchableOpacity>
+          </TouchableOpacity>
+        </SwipeableMessageRow>
+      </View>
     );
   };
 
@@ -928,6 +1141,12 @@ const ChatScreen = ({ route, navigation }) => {
           renderItem={renderMessageItem}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          onScroll={(e) => {
+            const y = e.nativeEvent.contentOffset.y;
+            const contentH = e.nativeEvent.contentSize.height;
+            const layoutH = e.nativeEvent.layoutMeasurement.height;
+            setShowScrollBottom(contentH - y - layoutH > 150);
+          }}
           onContentSizeChange={() =>
             flatListRef.current?.scrollToEnd({ animated: true })
           }
@@ -945,6 +1164,17 @@ const ChatScreen = ({ route, navigation }) => {
             </View>
           }
         />
+      )}
+
+      {/* Floating Scroll to Bottom Button */}
+      {showScrollBottom && (
+        <TouchableOpacity
+          style={styles.floatingScrollBottomBtn}
+          activeOpacity={0.8}
+          onPress={() => flatListRef.current?.scrollToEnd({ animated: true })}
+        >
+          <MaterialCommunityIcons name="chevron-down" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
       )}
 
       {/* Replying Banner */}
@@ -1002,6 +1232,7 @@ const ChatScreen = ({ route, navigation }) => {
 
           {/* Text Input */}
           <TextInput
+            ref={inputRef}
             placeholder="Type a message..."
             placeholderTextColor={colors.textMuted}
             value={inputText}
@@ -1036,28 +1267,54 @@ const ChatScreen = ({ route, navigation }) => {
           <View style={styles.actionModalContent}>
             {/* Quick Reactions */}
             <View style={styles.reactionPickerRow}>
-              {QUICK_EMOJIS.map((emoji) => (
-                <TouchableOpacity
-                  key={emoji}
-                  style={styles.reactionBtn}
-                  onPress={() => handleReact(selectedMessage, emoji)}
-                >
-                  <Text style={styles.reactionPickerEmoji}>{emoji}</Text>
-                </TouchableOpacity>
-              ))}
+              {QUICK_EMOJIS.map((emoji) => {
+                const isSelectedEmoji = selectedMessage?.reactions?.some(
+                  (r) => (r.user?._id || r.user)?.toString() === currentUserId?.toString() && r.emoji === emoji
+                );
+                return (
+                  <TouchableOpacity
+                    key={emoji}
+                    style={[styles.reactionBtn, isSelectedEmoji && styles.reactionBtnSelected]}
+                    onPress={() => {
+                      if (isSelectedEmoji) {
+                        handleRemoveReaction(selectedMessage._id);
+                      } else {
+                        handleReact(selectedMessage, emoji);
+                      }
+                    }}
+                  >
+                    <Text style={styles.reactionPickerEmoji}>{emoji}</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             <View style={styles.actionList}>
               <TouchableOpacity
                 style={styles.actionItem}
-                onPress={() => {
-                  setReplyingTo(selectedMessage);
-                  setIsActionModalOpen(false);
-                }}
+                onPress={() => handleReply(selectedMessage)}
               >
                 <MaterialCommunityIcons name="reply" size={22} color={colors.primary} />
-                <Text style={styles.actionItemText}>Reply</Text>
+                <Text style={styles.actionItemText}>{t('chat_ui.reply') || 'Reply'}</Text>
               </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionItem}
+                onPress={() => handleOpenForward(selectedMessage)}
+              >
+                <MaterialCommunityIcons name="share" size={22} color={colors.primary} />
+                <Text style={styles.actionItemText}>{t('chat_ui.forward_msg') || 'Forward'}</Text>
+              </TouchableOpacity>
+
+              {selectedMessage?.text ? (
+                <TouchableOpacity
+                  style={styles.actionItem}
+                  onPress={() => handleCopyMessage(selectedMessage)}
+                >
+                  <MaterialCommunityIcons name="content-copy" size={22} color={colors.textSecondary} />
+                  <Text style={styles.actionItemText}>{t('chat_ui.copy') || 'Copy Text'}</Text>
+                </TouchableOpacity>
+              ) : null}
 
               <TouchableOpacity
                 style={styles.actionItem}
@@ -1086,6 +1343,133 @@ const ChatScreen = ({ route, navigation }) => {
             </View>
           </View>
         </TouchableOpacity>
+      </Modal>
+
+      {/* Reactions Inspector Bottom Sheet Modal */}
+      <Modal
+        visible={isReactionInspectorOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIsReactionInspectorOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.actionModalOverlay}
+          activeOpacity={1}
+          onPress={() => setIsReactionInspectorOpen(false)}
+        >
+          <View style={styles.reactionInspectorContent}>
+            <View style={styles.reactionInspectorHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MaterialCommunityIcons name="emoticon-outline" size={22} color={colors.primary} />
+                <Text style={styles.reactionInspectorTitle}>
+                  {t('chat_ui.reactions') || 'Reactions'} ({reactionInspectorMsg?.reactions?.length || 0})
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setIsReactionInspectorOpen(false)}>
+                <MaterialCommunityIcons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 280 }}>
+              {reactionInspectorMsg?.reactions?.map((r, idx) => {
+                const rUserId = (r.user?._id || r.user)?.toString();
+                const isMe = rUserId === currentUserId?.toString();
+                return (
+                  <TouchableOpacity
+                    key={idx}
+                    activeOpacity={isMe ? 0.7 : 1}
+                    onPress={() => {
+                      if (isMe) {
+                        handleRemoveReaction(reactionInspectorMsg._id);
+                      }
+                    }}
+                    style={[
+                      styles.reactionUserRow,
+                      isMe && styles.reactionUserRowMe,
+                    ]}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 10 }}>
+                      <Avatar
+                        name={r.user?.name || (isMe ? 'You' : 'Farmer')}
+                        source={r.user?.avatar}
+                        size={36}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.reactionUserName, isMe && { color: colors.primary, fontWeight: '700' }]}>
+                          {isMe ? (t('chat_ui.you_tap_to_remove') || 'You • Tap to remove') : (r.user?.name || 'Farmer')}
+                        </Text>
+                        {isMe && (
+                          <Text style={styles.tapToRemoveSub}>
+                            {t('chat_ui.tap_to_remove') || 'Tap to remove'}
+                          </Text>
+                        )}
+                      </View>
+                    </View>
+                    <Text style={{ fontSize: 22 }}>{r.emoji}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Forward Message Modal */}
+      <Modal
+        visible={isForwardModalOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setIsForwardModalOpen(false)}
+      >
+        <SafeAreaView style={styles.pollModalOverlay}>
+          <View style={styles.forwardModalContent}>
+            <View style={styles.pollModalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <MaterialCommunityIcons name="share" size={22} color={colors.primary} />
+                <Text style={styles.pollModalTitle}>
+                  {t('chat_ui.forward_to') || 'Forward to...'}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setIsForwardModalOpen(false)}>
+                <MaterialCommunityIcons name="close" size={24} color={colors.textPrimary} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 350 }}>
+              {forwardConversations.map((conv) => {
+                const otherP = conv.isGroup
+                  ? null
+                  : conv.participants?.find((p) => (p._id || p.id) !== currentUserId) || user;
+                const cName = conv.isGroup ? conv.groupName : (otherP?.name || 'Farmer');
+                const cVillage = conv.isGroup ? 'Group Chat' : (otherP?.village || 'Village');
+
+                return (
+                  <TouchableOpacity
+                    key={conv._id || conv.id}
+                    style={styles.forwardConvItem}
+                    activeOpacity={0.7}
+                    onPress={() => handleSendForward(conv._id || conv.id)}
+                  >
+                    <Avatar
+                      name={cName}
+                      source={conv.isGroup ? conv.groupIcon : otherP?.avatar}
+                      size={42}
+                    />
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                      <Text style={styles.forwardConvName}>{cName}</Text>
+                      <Text style={styles.forwardConvSub}>{cVillage}</Text>
+                    </View>
+                    <View style={styles.forwardSendBadge}>
+                      <Text style={styles.forwardSendBadgeText}>
+                        {t('chat_ui.send') || 'Send'}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </SafeAreaView>
       </Modal>
 
       {/* Create Poll Modal */}
@@ -1452,6 +1836,35 @@ const styles = StyleSheet.create({
     marginTop: 6,
     lineHeight: 18,
   },
+  messageRowContainer: {
+    width: '100%',
+    paddingVertical: 2,
+    borderLeftWidth: 3,
+    borderLeftColor: 'transparent',
+  },
+  messageRowContainerHighlighted: {
+    backgroundColor: 'rgba(16, 185, 129, 0.16)',
+    borderLeftWidth: 3,
+    borderLeftColor: '#10b981',
+  },
+  swipeActionIndicator: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: -18,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1,
+  },
+  swipeReplyIndicator: {
+    right: 16,
+  },
+  swipeForwardIndicator: {
+    left: 16,
+  },
   messageRow: {
     flexDirection: 'row',
     marginBottom: 8,
@@ -1582,6 +1995,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 12,
     flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderWidth: 1,
@@ -1591,6 +2005,116 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 2,
     elevation: 2,
+  },
+  reactionBadgeCount: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    marginLeft: 3,
+  },
+  reactionBtnSelected: {
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    borderWidth: 1.5,
+    borderColor: '#10b981',
+    borderRadius: 20,
+  },
+  floatingScrollBottomBtn: {
+    position: 'absolute',
+    bottom: 80,
+    right: 16,
+    backgroundColor: colors.primary,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    zIndex: 40,
+  },
+  reactionInspectorContent: {
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    width: '88%',
+    padding: 16,
+    maxHeight: 400,
+  },
+  reactionInspectorHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+    marginBottom: 8,
+  },
+  reactionInspectorTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  reactionUserRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+  },
+  reactionUserRowMe: {
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.35)',
+  },
+  reactionUserName: {
+    fontSize: 14,
+    color: colors.textPrimary,
+    fontWeight: '600',
+  },
+  tapToRemoveSub: {
+    fontSize: 11,
+    color: '#059669',
+    marginTop: 1,
+    fontWeight: '500',
+  },
+  forwardModalContent: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 16,
+    maxHeight: '80%',
+    width: '100%',
+  },
+  forwardConvItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderLight,
+  },
+  forwardConvName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  forwardConvSub: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  forwardSendBadge: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  forwardSendBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   reactionEmoji: {
     fontSize: 12,

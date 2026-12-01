@@ -410,7 +410,7 @@ export const getMessengerConversationByName = async (req, res) => {
 // 8. INTELLIGENT AGRICULTURAL RECOMMENDATIONS
 export const getWeatherRecommendations = async (req, res) => {
     try {
-        const { weather, forecast, locationName } = req.body;
+        const { weather, forecast, locationName, language } = req.body;
         if (!weather) {
             return res.status(400).json({ error: "Weather data is required" });
         }
@@ -422,7 +422,7 @@ export const getWeatherRecommendations = async (req, res) => {
             try {
                 const [crops, user] = await Promise.all([
                     CropCycle.find({ user: req.user.id, status: 'active' }).select('cropName area sowingDate status'),
-                    User.findById(req.user.id).select('name village district landPlots mainCrops farmingStyle')
+                    User.findById(req.user.id).select('name village district landPlots mainCrops farmingStyle preferredLanguage')
                 ]);
                 userCrops = crops || [];
                 userProfile = user || {};
@@ -431,17 +431,21 @@ export const getWeatherRecommendations = async (req, res) => {
             }
         }
 
+        const resolvedLang = (language || userProfile?.preferredLanguage || 'en').slice(0, 2).toLowerCase();
+
         const result = await getAgriculturalRecommendations({
             weather,
             forecast,
             userCrops,
             userProfile,
-            locationName: locationName || weather?.name || ''
+            locationName: locationName || weather?.name || '',
+            language: resolvedLang
         });
 
         res.json({
             success: true,
             ...result,
+            language: resolvedLang,
             locationName: locationName || weather?.name || '',
             generatedAt: new Date()
         });

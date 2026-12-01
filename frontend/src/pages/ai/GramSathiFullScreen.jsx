@@ -6,7 +6,7 @@ import {
   XCircle, Check, X, ShieldAlert, Clock
 } from "lucide-react";
 import axios from "axios";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import Swal from "sweetalert2";
 import LanguageSwitcher from "../../components/LanguageSwitcher";
@@ -14,6 +14,8 @@ import LanguageSwitcher from "../../components/LanguageSwitcher";
 export default function GramSathiFullScreen() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const routeState = location.state || {};
 
   const [chats, setChats] = useState([]);
   const [currentChatId, setCurrentChatId] = useState("new");
@@ -24,7 +26,8 @@ export default function GramSathiFullScreen() {
       id: "initial_welcome"
     }
   ]);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(routeState.initialPrompt || "");
+  const [passedContext, setPassedContext] = useState(routeState.passedPageContext || null);
   const [isListening, setIsListening] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -60,6 +63,22 @@ export default function GramSathiFullScreen() {
   useEffect(() => {
     fetchChats();
   }, []);
+
+  // Consume contextual navigation state when arriving from a module button
+  useEffect(() => {
+    if (routeState.initialPrompt) {
+      setInput(routeState.initialPrompt);
+    }
+    if (routeState.passedPageContext) {
+      setPassedContext(routeState.passedPageContext);
+    }
+    if (routeState.autoStartVoice) {
+      const timer = setTimeout(() => {
+        handleMicClick();
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [location.key]);
 
   // Whenever chat changes, stop speaking and load messages
   useEffect(() => {
@@ -471,7 +490,10 @@ export default function GramSathiFullScreen() {
         {
           session_id: activeSessionId,
           message: text,
-          current_page_context: { path: window.location.pathname },
+          current_page_context: {
+            path: passedContext?.source_path || window.location.pathname,
+            ...(passedContext || {}),
+          },
           language: localStorage.getItem('i18nextLng') || i18n.language || 'en'
         },
         { headers: { "auth-token": localStorage.getItem("token") } }
@@ -643,6 +665,26 @@ export default function GramSathiFullScreen() {
             <LanguageSwitcher />
           </div>
         </div>
+
+        {/* Contextual Module Badge */}
+        {passedContext && (
+          <div className="px-4 py-2 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200/70 dark:border-emerald-800/50 flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-semibold truncate">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {t('ai.context_active', 'Context')}: {passedContext.label || passedContext.module}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPassedContext(null)}
+              className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 p-0.5 rounded"
+              title={t('common.close', 'Dismiss')}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Messages Feed */}
         <div className="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 pb-[280px] custom-scrollbar">

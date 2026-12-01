@@ -5,6 +5,7 @@ import { Plus, Sprout, Calendar, ChevronRight, CheckCircle, Leaf } from "lucide-
 import { useTranslation } from "react-i18next";
 import PageHeader from "../../components/common/PageHeader";
 import EmptyState from "../../components/ui/EmptyState";
+import ContextualAIButton from "../../components/common/ContextualAIButton";
 
 const MyCrops = () => {
     const { t } = useTranslation();
@@ -33,12 +34,20 @@ const MyCrops = () => {
                 title={t('dashboard.my_crops')}
                 icon={Sprout}
                 rightActions={
-                    <button
-                        onClick={() => navigate("/add-crop")}
-                        className="bg-green-600 hover:bg-green-700 text-white px-5 py-2.5 rounded-xl flex items-center gap-2 text-sm font-bold shadow-sm shadow-green-500/20 transition-all hover:scale-105 active:scale-95"
-                    >
-                        <Plus className="w-4 h-4" /> {t('dashboard.add_crop')}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <ContextualAIButton
+                            contextModule="crops"
+                            contextLabel={t('dashboard.my_crops', 'My Crops')}
+                            suggestedPrompt={t('ai.prompt_crops', 'Analyze my active crops and suggest next tasks')}
+                            variant="compact"
+                        />
+                        <button
+                            onClick={() => navigate("/add-crop")}
+                            className="bg-green-600 hover:bg-green-700 text-white px-5 py-2.5 rounded-xl flex items-center gap-2 text-sm font-bold shadow-sm shadow-green-500/20 transition-all hover:scale-105 active:scale-95"
+                        >
+                            <Plus className="w-4 h-4" /> {t('dashboard.add_crop')}
+                        </button>
+                    </div>
                 }
             />
 

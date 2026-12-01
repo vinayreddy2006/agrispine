@@ -23,6 +23,7 @@ import ErrorState from '../../components/ErrorState';
 import AppImage from '../../components/AppImage';
 import Avatar from '../../components/Avatar';
 import { ListSkeleton } from '../../components/LoadingSkeleton';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import bookingService from '../../services/bookingService';
 import { useTranslation } from '../../hooks/useTranslation';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -271,12 +272,20 @@ const MyBookingsScreen = ({ navigation }) => {
         subtitle="Manage Schedules & Incoming Requests"
         onBack={() => navigation.goBack()}
         rightAction={
-          <TouchableOpacity
-            style={styles.calendarNavBtn}
-            onPress={() => navigation.navigate('MachineryCalendar', { role: activeTab })}
-          >
-            <MaterialCommunityIcons name="calendar-month" size={20} color="#FFFFFF" />
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <ContextualAIButton
+              compact
+              contextModule="bookings"
+              contextLabel={t('rent.my_req', 'Equipment Bookings')}
+              suggestedPrompt={t('ai.prompt_bookings', 'Show status of my machinery rental bookings')}
+            />
+            <TouchableOpacity
+              style={styles.calendarNavBtn}
+              onPress={() => navigation.navigate('MachineryCalendar', { role: activeTab })}
+            >
+              <MaterialCommunityIcons name="calendar-month" size={20} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
         }
       />
 

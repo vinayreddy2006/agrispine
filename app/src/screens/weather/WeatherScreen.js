@@ -17,6 +17,7 @@ import colors from '../../constants/colors';
 import Header from '../../components/Header';
 import Card from '../../components/Card';
 import { CardSkeleton } from '../../components/LoadingSkeleton';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import weatherService, {
   calculateDewPoint,
   getWindDirection,
@@ -28,7 +29,7 @@ import { useTranslation } from '../../hooks/useTranslation';
 
 const WeatherScreen = ({ navigation }) => {
   const { user } = useAuth();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
   // Farm Profile Location (Saved location)
   const getFarmProfileLocation = useCallback(() => {
@@ -61,6 +62,7 @@ const WeatherScreen = ({ navigation }) => {
 
   // Weather and Forecast States
   const [currentWeather, setCurrentWeather] = useState(null);
+  const [rawForecast, setRawForecast] = useState(null);
   const [forecastGroups, setForecastGroups] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [recomSource, setRecomSource] = useState('rule-based');
@@ -94,6 +96,7 @@ const WeatherScreen = ({ navigation }) => {
       const res = await weatherService.getWeatherAndForecast(targetLoc);
 
       setCurrentWeather(res.current);
+      setRawForecast(res.forecast);
       setForecastGroups(res.forecastGroups);
 
       // Load Agricultural Field & Spray Advisories
@@ -101,7 +104,8 @@ const WeatherScreen = ({ navigation }) => {
         const adv = await weatherService.getAgriculturalRecommendations(
           res.current,
           res.forecast,
-          targetLoc.name || targetLoc.village || targetLoc.district
+          targetLoc.name || targetLoc.village || targetLoc.district,
+          language
         );
         setRecommendations(adv.recommendations);
         setRecomSource(adv.source);
@@ -123,6 +127,29 @@ const WeatherScreen = ({ navigation }) => {
   useEffect(() => {
     loadWeatherForLocation(currentLocation);
   }, [currentLocation, loadWeatherForLocation]);
+
+  // Re-fetch localized advisories when app language switches
+  useEffect(() => {
+    if (!currentWeather || !rawForecast) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const adv = await weatherService.getAgriculturalRecommendations(
+          currentWeather,
+          rawForecast,
+          currentLocation.name || currentLocation.village || currentLocation.district,
+          language
+        );
+        if (!cancelled) {
+          setRecommendations(adv.recommendations);
+          setRecomSource(adv.source);
+        }
+      } catch (e) {
+        console.warn('Language advisory refresh error:', e.message);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [language]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -261,6 +288,14 @@ const WeatherScreen = ({ navigation }) => {
         subtitle={t('weather_ui.microclimate_subtitle', 'Microclimate Observations & Agricultural Field Advisories')}
         onBack={() => navigation.goBack()}
         style={{ backgroundColor: '#0284C7' }}
+        rightAction={
+          <ContextualAIButton
+            compact
+            contextModule="weather"
+            contextLabel={currentLocation?.name || t('dashboard.weather', 'Agri Weather')}
+            suggestedPrompt={`Is today good for spraying and irrigation in ${currentLocation?.name || 'my farm'}?`}
+          />
+        }
       />
 
       {/* Top Location Bar */}

@@ -6,6 +6,7 @@ import api from '../../utils/api';
 import Sidebar from './components/Sidebar';
 import ChatWindow from './components/ChatWindow';
 import { Lock, Leaf } from 'lucide-react';
+import ContextualAIButton from '../../components/common/ContextualAIButton';
 
 const rawUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
 const SERVER_URL = rawUrl.replace(/\/api\/?$/, '').replace(/\/$/, '');
@@ -164,6 +165,11 @@ const Messenger = () => {
                                 {t('village_extra.group_chat', 'Connect with your farming community.')}<br/>
                                 {t('village.select_chat', 'Select a chat to start messaging.')}
                             </p>
+                            <ContextualAIButton
+                                contextModule="messages"
+                                contextLabel={t('nav.messages', 'Messages')}
+                                suggestedPrompt={t('ai.prompt_messages', 'Help me draft a message to my buyer or group')}
+                            />
                         </div>
                         
                         <div className="absolute bottom-10 flex items-center justify-center gap-2 text-xs text-text-muted dark:text-gray-500 font-medium">

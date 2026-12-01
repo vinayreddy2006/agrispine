@@ -18,6 +18,7 @@ import Badge from '../../components/Badge';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import { ListSkeleton } from '../../components/LoadingSkeleton';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import marketService from '../../services/marketService';
 import { useTranslation } from '../../hooks/useTranslation';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -152,6 +153,14 @@ const MandiRatesScreen = ({ navigation }) => {
         title={t('market_ui.mandi_title', 'Live APMC Mandi Rates')}
         subtitle={t('market_ui.mandi_subtitle', 'Daily Market Arrivals & Commodity Prices')}
         onBack={() => navigation.goBack()}
+        rightAction={
+          <ContextualAIButton
+            compact
+            contextModule="mandi"
+            contextLabel={t('market_ui.mandi_title', 'Mandi Rates')}
+            suggestedPrompt={t('ai.prompt_mandi', 'What are today’s best mandi prices and trends for my crops?')}
+          />
+        }
       />
 
       {/* Search Bar */}

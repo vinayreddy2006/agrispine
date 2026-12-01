@@ -35,9 +35,14 @@ export const resolveMediaUrl = (rawUrl) => {
     return trimmed;
   }
 
-  // Replace localhost or 127.0.0.1 with API_BASE_URL (LAN IP for Expo Go)
-  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(trimmed)) {
-    return trimmed.replace(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i, API_BASE_URL);
+  // Replace localhost, 127.0.0.1, or local LAN IP addresses with API_BASE_URL
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?/i.test(trimmed)) {
+    return trimmed.replace(/^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?/i, API_BASE_URL);
+  }
+
+  // Upgrade insecure http URL pointing to the deployed backend to https
+  if (trimmed.startsWith('http://agrispine-backend.onrender.com')) {
+    return trimmed.replace('http://agrispine-backend.onrender.com', API_BASE_URL);
   }
 
   // Relative upload paths

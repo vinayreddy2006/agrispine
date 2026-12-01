@@ -22,6 +22,7 @@ import Avatar from '../../components/Avatar';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import { ListSkeleton } from '../../components/LoadingSkeleton';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import chatService from '../../services/chatService';
 import api from '../../services/api';
 import { API_ENDPOINTS } from '../../constants/config';
@@ -337,12 +338,20 @@ const ConversationsScreen = ({ navigation }) => {
         subtitle={t('chat_ui.subtitle', 'Direct Messaging with Local Farmers & Groups')}
         onBack={() => navigation.goBack()}
         rightAction={
-          <TouchableOpacity
-            style={styles.newChatBtn}
-            onPress={() => setIsNewChatModalOpen(true)}
-          >
-            <MaterialCommunityIcons name="message-plus" size={20} color="#FFFFFF" />
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <ContextualAIButton
+              compact
+              contextModule="messages"
+              contextLabel={t('chat_ui.title', 'Village Chat')}
+              suggestedPrompt={t('ai.prompt_messages', 'Help me draft a message to my buyer or group')}
+            />
+            <TouchableOpacity
+              style={styles.newChatBtn}
+              onPress={() => setIsNewChatModalOpen(true)}
+            >
+              <MaterialCommunityIcons name="message-plus" size={20} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
         }
       />
 

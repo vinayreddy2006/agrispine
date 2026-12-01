@@ -21,6 +21,7 @@ import AppImage from '../../components/AppImage';
 import Avatar from '../../components/Avatar';
 import { CardSkeleton } from '../../components/LoadingSkeleton';
 import ErrorState from '../../components/ErrorState';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import machineService from '../../services/machineService';
 import bookingService from '../../services/bookingService';
 import { useAuth } from '../../hooks/useAuth';
@@ -209,6 +210,15 @@ const MachineDetailsScreen = ({ route, navigation }) => {
         title={machine.name}
         subtitle={`${machine.model || 'Equipment'} • ${machine.type || 'Machinery'}`}
         onBack={() => navigation.goBack()}
+        rightAction={
+          <ContextualAIButton
+            compact
+            contextModule="machine"
+            contextId={machine._id}
+            contextLabel={machine.name}
+            suggestedPrompt={`Check availability and rental pricing for ${machine.name} (${machine.type || 'Machinery'})`}
+          />
+        }
       />
 
       <ScrollView

@@ -12,6 +12,7 @@ import PageHeader from "../../components/common/PageHeader";
 import EmptyState from "../../components/ui/EmptyState";
 import BookingCalendar from "./components/BookingCalendar";
 import ReviewModal from "./components/ReviewModal";
+import ContextualAIButton from "../../components/common/ContextualAIButton";
 
 const MyBookings = () => {
     const { t } = useTranslation();
@@ -134,7 +135,15 @@ const MyBookings = () => {
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-20">
             <PageHeader 
                 title="My Machinery Bookings" 
-                backTo="/rent/list/all" 
+                backTo="/rent/list/all"
+                rightActions={
+                    <ContextualAIButton
+                        contextModule="bookings"
+                        contextLabel={t('machinery_ui.my_bookings', 'My Bookings')}
+                        suggestedPrompt={t('ai.prompt_bookings', 'Show status of my machinery rental bookings')}
+                        variant="compact"
+                    />
+                }
             />
 
             <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">

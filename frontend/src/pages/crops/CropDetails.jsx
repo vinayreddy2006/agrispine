@@ -12,6 +12,7 @@ import Button from "../../components/ui/Button";
 import LoadingState from "../../components/ui/LoadingState";
 import ExpenseForm from "./components/ExpenseForm";
 import ExpenseHistory from "./components/ExpenseHistory";
+import ContextualAIButton from "../../components/common/ContextualAIButton";
 
 const CropDetails = () => {
     const { t } = useTranslation();
@@ -238,6 +239,15 @@ const CropDetails = () => {
                             </span>
                             <span>•</span>
                             <span>{crop.area} {t('dashboard.area')}</span>
+                        </div>
+                        <div className="flex justify-center mt-4">
+                            <ContextualAIButton
+                                contextModule="crop"
+                                contextId={crop._id}
+                                contextLabel={displayCropName}
+                                suggestedPrompt={`Give care advice, pest alerts, and expense summary for my ${crop.cropName} (${crop.area} acres)`}
+                                variant="compact"
+                            />
                         </div>
                     </div>
                 </div>

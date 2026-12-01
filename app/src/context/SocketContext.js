@@ -21,7 +21,7 @@ export const SocketProvider = ({ children }) => {
     }
 
     const socketInstance = io(API_BASE_URL, {
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
       autoConnect: true,
       reconnection: true,
       reconnectionAttempts: 10,

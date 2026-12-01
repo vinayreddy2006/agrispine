@@ -9,6 +9,7 @@ import EmptyState from "../../components/ui/EmptyState";
 import ErrorState from "../../components/ui/ErrorState";
 import NoSearchResults from "../../components/ui/NoSearchResults";
 import { TableRowSkeleton } from "../../components/ui/LoadingSkeleton";
+import ContextualAIButton from "../../components/common/ContextualAIButton";
 
 const MarketPrices = () => {
     const { t } = useTranslation();
@@ -60,6 +61,14 @@ const MarketPrices = () => {
             <PageHeader
                 title={t('dashboard.mandi_rates', { defaultValue: 'Mandi Rates' })}
                 icon={TrendingUp}
+                rightActions={
+                    <ContextualAIButton
+                        contextModule="mandi"
+                        contextLabel={t('dashboard.mandi_rates', 'Mandi Rates')}
+                        suggestedPrompt={t('ai.prompt_mandi', 'What are today’s best mandi prices and trends for my crops?')}
+                        variant="compact"
+                    />
+                }
             />
 
             {/* Content */}

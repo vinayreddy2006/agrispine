@@ -1,5 +1,5 @@
-import React from 'react';
-import { Star, Smile, ChevronDown, Reply, Info, CheckSquare, Trash2, Plus, Ban, Check, CheckCheck, FileText, Download, BarChart2 } from 'lucide-react';
+import React, { useRef } from 'react';
+import { Star, Smile, ChevronDown, Reply, Info, CheckSquare, Trash2, Plus, Ban, Check, CheckCheck, FileText, Download, BarChart2, Forward, Copy } from 'lucide-react';
 import EmojiPicker from 'emoji-picker-react';
 import Swal from 'sweetalert2';
 import HighlightText from './HighlightText';
@@ -35,10 +35,70 @@ const MessageBubble = ({
     handleDeleteSingle,
     isConsecutive,
     handleVotePoll,
-    setShowPollInfo
+    setShowPollInfo,
+    highlightedMessageId,
+    onScrollToMessage,
+    onOpenReactionsInspector,
+    onOpenForward
 }) => {
+    const touchStartX = useRef(null);
+    const touchStartY = useRef(null);
+
+    const handleTouchStart = (e) => {
+        touchStartX.current = e.touches[0].clientX;
+        touchStartY.current = e.touches[0].clientY;
+    };
+
+    const handleTouchEnd = (e) => {
+        if (touchStartX.current === null || touchStartY.current === null) return;
+        const diffX = e.changedTouches[0].clientX - touchStartX.current;
+        const diffY = e.changedTouches[0].clientY - touchStartY.current;
+        touchStartX.current = null;
+        touchStartY.current = null;
+
+        if (Math.abs(diffX) > 60 && Math.abs(diffY) < 40) {
+            if (diffX < 0) {
+                setReplyingTo(msg);
+            } else if (onOpenForward) {
+                onOpenForward(msg);
+            }
+        }
+    };
+
+    const handleCopyText = (text) => {
+        if (!text) return;
+        navigator.clipboard.writeText(text).then(() => {
+            Swal.fire({
+                toast: true,
+                position: 'bottom',
+                icon: 'success',
+                title: t('village.msg_copied', { defaultValue: 'Message copied' }),
+                timer: 1500,
+                showConfirmButton: false
+            });
+        });
+    };
+
+    const currentUserId = (currentUser?.id || currentUser?._id)?.toString();
+    const myReactionEmoji = msg.reactions?.find(r => {
+        const rUserId = (r.user?._id || r.user)?.toString();
+        return rUserId && currentUserId && rUserId === currentUserId;
+    })?.emoji;
+
+    const isRowHighlighted = isSelected || activeMessageMenu === msg._id || showReactionPicker === msg._id || highlightedMessageId === msg._id;
+
     return (
-        <div className={`flex w-full mb-1 gap-1.5 transition-colors ${isConsecutive ? "mt-[2px]" : "mt-2"} ${isSelected ? "bg-blue-100/50 dark:bg-blue-900/30 -mx-4 px-4 py-1" : ""} ${selectionMode ? "cursor-pointer hover:bg-black/5 dark:hover:bg-white/5" : ""} ${isMe ? "justify-end" : "justify-start"}`} onClick={() => selectionMode && toggleSelection(msg._id)}>
+        <div 
+            id={`msg-${msg._id}`}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            className={`flex w-full mb-1 gap-1.5 transition-all duration-300 rounded-lg px-2 py-1 ${isConsecutive ? "mt-[2px]" : "mt-2"} ${
+                isRowHighlighted 
+                    ? "bg-emerald-500/15 dark:bg-emerald-500/20 border-l-4 border-emerald-500 shadow-sm" 
+                    : "border-l-4 border-transparent hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
+            } ${selectionMode ? "cursor-pointer" : ""} ${isMe ? "justify-end" : "justify-start"}`} 
+            onClick={() => selectionMode && toggleSelection(msg._id)}
+        >
             {selectionMode && <div className="self-center mr-1"><div className={`w-5 h-5 border-2 rounded flex items-center justify-center transition ${isSelected ? "bg-[#008069] border-[#008069]" : "border-gray-400 bg-surface"}`}>{isSelected && <Check className="w-3 h-3 text-white" />}</div></div>}
             
             {!isMe && (
@@ -172,7 +232,7 @@ const MessageBubble = ({
                             )}
 
                             {msg.audio && (
-                                <div className="mb-1 w-[200px] md:w-[250px] relative">
+                                <div className="mb-1 w-[200px] md:w-[250px] relative pb-3">
                                     <audio controls src={getFileUrl(msg.audio)} className="w-full h-8" />
                                     {!msg.text && (
                                         <div className="flex justify-end items-center gap-1 mt-1 mr-1">
@@ -187,8 +247,18 @@ const MessageBubble = ({
                             )}
 
                             {msg.replyText && (
-                                <div className="bg-black/5 dark:bg-white/5 border-l-4 border-green-600 p-1 mb-1 rounded text-[10px] text-text-secondary truncate opacity-80 mx-1">
-                                    {msg.replyText}
+                                <div 
+                                    onClick={(e) => {
+                                        if (msg.replyTo && onScrollToMessage) {
+                                            e.stopPropagation();
+                                            onScrollToMessage(msg.replyTo);
+                                        }
+                                    }}
+                                    className="bg-black/5 dark:bg-white/5 border-l-4 border-emerald-600 p-1.5 mb-1 rounded text-[11px] text-text-secondary truncate opacity-85 mx-1 cursor-pointer hover:opacity-100 hover:bg-black/10 dark:hover:bg-white/10 transition-colors flex items-center gap-1.5"
+                                    title={t('village.replying_to', { defaultValue: "Replying to" })}
+                                >
+                                    <Reply className="w-3 h-3 text-emerald-600 shrink-0" />
+                                    <span className="truncate">{msg.replyText}</span>
                                 </div>
                             )}
 
@@ -208,13 +278,28 @@ const MessageBubble = ({
                             )}
 
                             {msg.reactions && msg.reactions.length > 0 && (
-                                <div className="absolute -bottom-2 right-0 bg-surface shadow-sm rounded-full px-1.5 py-0.5 flex gap-0.5 border border-border text-[10px] z-10">
-                                    {msg.reactions.map((r, i) => {
-                                        const isMyReaction = r.user === (currentUser.id || currentUser._id);
-                                        return (
-                                            <span key={i} className={`cursor-pointer hover:scale-125 transition ${isMyReaction ? "bg-blue-100 dark:bg-blue-900/50 rounded px-0.5" : ""}`} onClick={(e) => { e.stopPropagation(); if (isMyReaction) { Swal.fire({ title: 'Remove reaction?', icon: 'question', showCancelButton: true, confirmButtonText: 'Remove', confirmButtonColor: '#d33', heightAuto: false, width: '300px' }).then((res) => { if (res.isConfirmed) removeReaction(msg._id); }); } }}>{r.emoji}</span>
-                                        )
-                                    })}
+                                <div 
+                                    className="absolute -bottom-2.5 right-1 bg-surface dark:bg-gray-800 shadow-md rounded-full px-2 py-0.5 flex items-center gap-1 border border-border text-[11px] z-10 cursor-pointer hover:scale-105 active:scale-95 transition-all select-none"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (onOpenReactionsInspector) {
+                                            onOpenReactionsInspector(msg);
+                                        } else if (myReactionEmoji) {
+                                            removeReaction(msg._id);
+                                        }
+                                    }}
+                                    title={t('village.reactions', { defaultValue: "Reactions" })}
+                                >
+                                    <div className="flex -space-x-0.5">
+                                        {Array.from(new Set(msg.reactions.map(r => r.emoji))).slice(0, 4).map((emoji, i) => (
+                                            <span key={i} className="hover:scale-125 transition-transform">{emoji}</span>
+                                        ))}
+                                    </div>
+                                    {msg.reactions.length > 1 && (
+                                        <span className="text-[10px] font-semibold text-text-muted ml-0.5">
+                                            {msg.reactions.length}
+                                        </span>
+                                    )}
                                 </div>
                             )}
                         </>
@@ -222,15 +307,17 @@ const MessageBubble = ({
                 </div>
 
                 {!selectionMode && !isDeleted && (
-                    <div className={`absolute -right-8 top-0 opacity-0 group-hover:opacity-100 transition duration-200 flex flex-col gap-1 ${isMe ? '-left-8 right-auto' : '-right-8'}`}>
-                        <button className="p-1 rounded-full bg-surface shadow-sm hover:bg-background text-text-muted hover:text-text-primary transition-colors" onClick={(e) => { e.stopPropagation(); setShowReactionPicker(msg._id); setActiveMessageMenu(null); }}><Smile className="w-4 h-4" /></button>
-                        <button className="p-1 rounded-full bg-surface shadow-sm hover:bg-background text-text-muted hover:text-text-primary transition-colors" onClick={(e) => { e.stopPropagation(); setActiveMessageMenu(activeMessageMenu === msg._id ? null : msg._id); setShowReactionPicker(null); }}><ChevronDown className="w-4 h-4" /></button>
+                    <div className={`absolute -right-16 top-0 opacity-0 group-hover:opacity-100 transition duration-200 flex items-center gap-0.5 bg-surface/90 dark:bg-gray-800/90 backdrop-blur rounded-full px-1 py-0.5 shadow-md border border-border z-20 ${isMe ? '-left-16 right-auto' : '-right-16'}`}>
+                        <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-emerald-600 transition-colors" title={t('community.reply', { defaultValue: "Reply" })} onClick={(e) => { e.stopPropagation(); setReplyingTo(msg); }}><Reply className="w-3.5 h-3.5" /></button>
+                        <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-emerald-600 transition-colors" title={t('village.forward', { defaultValue: "Forward" })} onClick={(e) => { e.stopPropagation(); if (onOpenForward) onOpenForward(msg); }}><Forward className="w-3.5 h-3.5" /></button>
+                        <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-emerald-600 transition-colors" title={t('village.reactions', { defaultValue: "React" })} onClick={(e) => { e.stopPropagation(); setShowReactionPicker(showReactionPicker === msg._id ? null : msg._id); setActiveMessageMenu(null); }}><Smile className="w-3.5 h-3.5" /></button>
+                        <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-text-primary transition-colors" onClick={(e) => { e.stopPropagation(); setActiveMessageMenu(activeMessageMenu === msg._id ? null : msg._id); setShowReactionPicker(null); }}><ChevronDown className="w-3.5 h-3.5" /></button>
                     </div>
                 )}
 
                 {showReactionPicker === msg._id && (
                     <div className={`absolute z-50 shadow-2xl ${isNearBottom ? 'bottom-8' : 'top-8'} ${isMe ? 'right-10' : 'left-10'} animate-in fade-in zoom-in-95 w-[320px] max-w-[85vw]`}>
-                        <EmojiPicker onEmojiClick={(e) => reactToMessage(msg._id, e.emoji)} width="100%" searchDisabled />
+                        <EmojiPicker onEmojiClick={(e) => { reactToMessage(msg._id, e.emoji); setShowReactionPicker(null); }} width="100%" searchDisabled />
                     </div>
                 )}
 
@@ -242,9 +329,19 @@ const MessageBubble = ({
                     >
                         {!isDeleted ? (
                             <>
-                                <button onClick={() => { setReplyingTo(msg); setActiveMessageMenu(null); }} className="w-full text-left px-4 py-2.5 hover:bg-background text-sm flex items-center gap-3 transition-colors">
-                                    <Reply className="w-4 h-4 text-text-muted" /> {t('community.reply', { defaultValue: "Reply" })}
+                                <button onClick={() => { setReplyingTo(msg); setActiveMessageMenu(null); }} className="w-full text-left px-4 py-2 hover:bg-background text-sm flex items-center gap-3 transition-colors">
+                                    <Reply className="w-4 h-4 text-emerald-600" /> {t('community.reply', { defaultValue: "Reply" })}
                                 </button>
+
+                                <button onClick={() => { if (onOpenForward) onOpenForward(msg); setActiveMessageMenu(null); }} className="w-full text-left px-4 py-2 hover:bg-background text-sm flex items-center gap-3 transition-colors">
+                                    <Forward className="w-4 h-4 text-text-muted" /> {t('village.forward', { defaultValue: "Forward" })}
+                                </button>
+
+                                {msg.text && (
+                                    <button onClick={() => { handleCopyText(msg.text); setActiveMessageMenu(null); }} className="w-full text-left px-4 py-2 hover:bg-background text-sm flex items-center gap-3 transition-colors">
+                                        <Copy className="w-4 h-4 text-text-muted" /> {t('village.copy', { defaultValue: "Copy" })}
+                                    </button>
+                                )}
 
                                 <button
                                     onClick={() => {
@@ -253,41 +350,62 @@ const MessageBubble = ({
                                         setShowGroupInfo(false);
                                         setActiveMessageMenu(null);
                                     }}
-                                    className="w-full text-left px-4 py-2.5 hover:bg-background text-sm flex items-center gap-3 transition-colors"
+                                    className="w-full text-left px-4 py-2 hover:bg-background text-sm flex items-center gap-3 transition-colors"
                                 >
                                     <Info className="w-4 h-4 text-text-muted" /> {t('village.info', { defaultValue: "Info" })}
                                 </button>
 
-                                <button onClick={() => starMessage(msg._id)} className="w-full text-left px-4 py-2.5 hover:bg-background text-sm flex items-center gap-3 transition-colors">
+                                <button onClick={() => starMessage(msg._id)} className="w-full text-left px-4 py-2 hover:bg-background text-sm flex items-center gap-3 transition-colors">
                                     <Star className={`w-4 h-4 ${isStarred ? 'text-yellow-500 fill-yellow-500' : 'text-text-muted'}`} /> {isStarred ? t('village.unstar', { defaultValue: 'Unstar' }) : t('village.star', { defaultValue: 'Star' })}
                                 </button>
 
-                                <button onClick={() => startSelection(msg._id)} className="w-full text-left px-4 py-2.5 hover:bg-background text-sm flex items-center gap-3 transition-colors">
+                                <button onClick={() => startSelection(msg._id)} className="w-full text-left px-4 py-2 hover:bg-background text-sm flex items-center gap-3 transition-colors">
                                     <CheckSquare className="w-4 h-4 text-text-muted" /> {t('village.select_msg', { defaultValue: "Select Message" })}
                                 </button>
 
                                 <div className="h-px bg-border my-1"></div>
 
-                                <button onClick={() => handleDeleteSingle(msg)} className="w-full text-left px-4 py-2.5 hover:bg-red-50 dark:hover:bg-red-900/20 text-sm text-red-600 flex items-center gap-3 transition-colors">
+                                <button onClick={() => handleDeleteSingle(msg)} className="w-full text-left px-4 py-2 hover:bg-red-50 dark:hover:bg-red-900/20 text-sm text-red-600 flex items-center gap-3 transition-colors">
                                     <Trash2 className="w-4 h-4" /> {t('common.delete', { defaultValue: "Delete" })}
                                 </button>
 
-                                <div className="flex justify-between px-4 py-2 border-t border-border bg-background gap-1 relative mt-1">
-                                    {['👍', '❤️', '😂', '🙏', '😮'].map(emoji => (
-                                        <span key={emoji} onClick={() => reactToMessage(msg._id, emoji)} className="cursor-pointer hover:scale-125 transition-transform text-lg">{emoji}</span>
-                                    ))}
+                                <div className="flex justify-between items-center px-3 py-2 border-t border-border bg-background gap-1 relative mt-1">
+                                    {['👍', '❤️', '😂', '🙏', '😮'].map(emoji => {
+                                        const isMySelected = myReactionEmoji === emoji;
+                                        return (
+                                            <span 
+                                                key={emoji} 
+                                                onClick={() => {
+                                                    if (isMySelected) {
+                                                        removeReaction(msg._id);
+                                                        setActiveMessageMenu(null);
+                                                    } else {
+                                                        reactToMessage(msg._id, emoji);
+                                                    }
+                                                }} 
+                                                className={`cursor-pointer hover:scale-125 transition-all text-lg p-1 rounded-full flex items-center justify-center ${
+                                                    isMySelected 
+                                                        ? "bg-emerald-100 dark:bg-emerald-900/50 border-2 border-emerald-500 shadow-sm scale-110" 
+                                                        : "hover:bg-black/5 dark:hover:bg-white/10"
+                                                }`}
+                                                title={isMySelected ? t('village.tap_to_remove', { defaultValue: "Tap to remove" }) : ""}
+                                            >
+                                                {emoji}
+                                            </span>
+                                        );
+                                    })}
                                     <button onClick={(e) => { e.stopPropagation(); setShowReactionPicker(msg._id); }} className="bg-surface hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full p-1.5 transition-colors border border-border shadow-sm">
                                         <Plus className="w-3.5 h-3.5 text-text-secondary" />
                                     </button>
                                     {showReactionPicker === msg._id && (
                                         <div className="absolute top-12 -left-2 z-50 shadow-2xl animate-in slide-in-from-top-2 w-[320px] max-w-[80vw]">
-                                            <EmojiPicker onEmojiClick={(e) => reactToMessage(msg._id, e.emoji)} width="100%" searchDisabled />
+                                            <EmojiPicker onEmojiClick={(e) => { reactToMessage(msg._id, e.emoji); setShowReactionPicker(null); }} width="100%" searchDisabled />
                                         </div>
                                     )}
                                 </div>
                             </>
                         ) : (
-                            <button onClick={() => handleDeleteSingle(msg)} className="w-full text-left px-4 py-2.5 hover:bg-background text-sm text-text-primary flex items-center gap-3 transition-colors">
+                            <button onClick={() => handleDeleteSingle(msg)} className="w-full text-left px-4 py-2 hover:bg-background text-sm text-text-primary flex items-center gap-3 transition-colors">
                                 <Trash2 className="w-4 h-4 text-text-muted" /> {t('village.delete_me', { defaultValue: "Delete for me" })}
                             </button>
                         )}

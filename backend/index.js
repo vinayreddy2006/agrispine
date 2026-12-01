@@ -32,7 +32,11 @@ const app = express();
 
 // Middleware
 app.use(express.json());
-app.use(cors());
+app.use(cors({
+  origin: "*",
+  methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "auth-token"]
+}));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/machines', express.static(path.join(__dirname, '../frontend/public/machines')));
 
@@ -40,9 +44,11 @@ app.use('/machines', express.static(path.join(__dirname, '../frontend/public/mac
 const server = http.createServer(app); // Wrap Express
 const io = new Server(server, {
   cors: {
-    origin: "*", // Allow frontend to connect
-    methods: ["GET", "POST"]
-  }
+    origin: "*", // Allow mobile & web clients to connect
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "auth-token"]
+  },
+  transports: ["websocket", "polling"]
 });
 
 // Middleware to expose io to REST routes

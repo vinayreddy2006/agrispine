@@ -26,6 +26,7 @@ import ErrorState from '../../components/ErrorState';
 import Avatar from '../../components/Avatar';
 import AppImage from '../../components/AppImage';
 import { ListSkeleton } from '../../components/LoadingSkeleton';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import communityService from '../../services/communityService';
 import { useAuth } from '../../hooks/useAuth';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -490,6 +491,14 @@ const CommunityScreen = ({ navigation }) => {
           </TouchableOpacity>
         }
       />
+      <View style={{ paddingHorizontal: 16, paddingVertical: 6, flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <ContextualAIButton
+          compact
+          contextModule="community"
+          contextLabel={t('community_ui.title', 'Farmers Forum')}
+          suggestedPrompt={t('ai.prompt_community', 'Help me draft a farming question or summarize community advice')}
+        />
+      </View>
 
       {/* Tabs Header (All Discussions vs My Posts) */}
       <View style={styles.tabsHeader}>

@@ -74,7 +74,7 @@ export const request = async (endpoint, options = {}) => {
 
     if (error.name === 'AbortError') {
       const timeoutError = new Error(
-        `Connection timed out (${timeoutMs / 1000}s). Please verify that your computer and phone are on the same Wi-Fi and that the backend server is running.`
+        `Connection timed out (${timeoutMs / 1000}s). Please verify your internet connection and that the backend server is reachable.`
       );
       timeoutError.isTimeout = true;
       throw timeoutError;
@@ -83,7 +83,7 @@ export const request = async (endpoint, options = {}) => {
     // Network / unreachable server error
     if (error.message && (error.message.includes('Network request failed') || error.message.includes('Failed to fetch'))) {
       const networkError = new Error(
-        `Unable to reach the AgriSpine backend at ${API_BASE_URL}. Ensure your phone is connected to the same Wi-Fi as your PC and backend port 5000 is open.`
+        `Unable to reach the AgriSpine backend at ${API_BASE_URL}. Please check your internet connection.`
       );
       networkError.isNetworkError = true;
       throw networkError;

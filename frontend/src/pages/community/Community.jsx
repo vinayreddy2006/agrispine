@@ -13,6 +13,7 @@ import PageHeader from '../../components/common/PageHeader';
 import EmptyState from '../../components/ui/EmptyState';
 import ErrorState from '../../components/ui/ErrorState';
 import NoSearchResults from '../../components/ui/NoSearchResults';
+import ContextualAIButton from '../../components/common/ContextualAIButton';
 import { PostSkeleton } from '../../components/ui/LoadingSkeleton';
 import PostCard from './components/PostCard';
 import CreatePostModal from './components/CreatePostModal';
@@ -298,6 +299,14 @@ const Community = () => {
                 <PageHeader
                     title="Farmers Forum"
                     subtitle="Connect, share crop experiences, ask questions & learn with progressive farmers"
+                    rightActions={
+                        <ContextualAIButton
+                            contextModule="community"
+                            contextLabel={t('community.title', 'Farmers Forum')}
+                            suggestedPrompt={t('ai.prompt_community', 'Help me draft a farming question or summarize community advice')}
+                            variant="compact"
+                        />
+                    }
                 />
             </div>
 

@@ -1,16 +1,14 @@
 /**
  * AgriSpine Mobile Centralized Configuration
  * 
- * When running on a physical Android device via Expo Go:
- * 1. Your phone and PC must be on the same Wi-Fi network.
- * 2. EXPO_PUBLIC_API_URL should point to your PC's local IPv4 address (e.g., http://192.168.1.43:5000).
- * 3. Never use 'localhost' or '127.0.0.1' on a physical mobile device because they point to the phone itself.
+ * Supports both standalone production APK builds connecting to the deployed backend
+ * (https://agrispine-backend.onrender.com) and local development over Expo Go / LAN.
  */
 
-// Fallback to current development machine LAN IP if environment variable is not set
-const DEFAULT_LAN_URL = 'http://10.85.213.163:5000';
+// Deployed production backend URL (default fallback for standalone APK & production builds)
+const PROD_API_URL = 'https://agrispine-backend.onrender.com';
 
-const rawApiUrl = process.env.EXPO_PUBLIC_API_URL || DEFAULT_LAN_URL;
+const rawApiUrl = process.env.EXPO_PUBLIC_API_URL || PROD_API_URL;
 
 // Normalize URL (strip trailing slashes)
 export const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
@@ -79,6 +77,7 @@ export const API_ENDPOINTS = {
   CHAT_DELETE_MSG: (id) => `/chat/delete/${id}`,
   CHAT_STAR_MSG: (id) => `/chat/star/${id}`,
   CHAT_REACT_MSG: (id) => `/chat/react/${id}`,
+  CHAT_REACT_REMOVE_MSG: (id) => `/chat/react/remove/${id}`,
   CHAT_UPLOAD: '/chat/upload',
   CHAT_PIN: (convId) => `/chat/conversations/${convId}/pin`,
 
@@ -126,7 +125,7 @@ export const WEATHER_CONFIG = {
 export const APP_CONFIG = {
   APP_NAME: 'AgriSpine',
   TAGLINE: 'Empowering Farmers with Technology',
-  TIMEOUT_MS: 15000,
+  TIMEOUT_MS: 30000,
   TOKEN_STORAGE_KEY: 'agrispine_auth_token',
   USER_STORAGE_KEY: 'agrispine_user_data',
 };

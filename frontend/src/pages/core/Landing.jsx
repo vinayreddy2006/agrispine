@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Sprout, TrendingUp, Tractor, Users, ArrowRight, ShieldCheck, Leaf, MessageSquare, Briefcase, Calendar, MapPin, IndianRupee, Bot, ChevronRight, CloudRain, Sun, CloudSun, ShoppingBag, Truck, CheckCircle2, BarChart3, LineChart, Stethoscope, Activity, Scale, Landmark, ScrollText, Check, MessageSquarePlus, Filter, Search, MoreVertical } from "lucide-react";
+import { Sprout, TrendingUp, Tractor, Users, ArrowRight, ShieldCheck, Leaf, MessageSquare, Briefcase, Calendar, MapPin, IndianRupee, Bot, ChevronRight, CloudRain, Sun, CloudSun, ShoppingBag, Truck, CheckCircle2, BarChart3, LineChart, Stethoscope, Activity, Scale, Landmark, ScrollText, Check, MessageSquarePlus, Filter, Search, MoreVertical, Smartphone, Download, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import LanguageSwitcher from "../../components/LanguageSwitcher";
 import ThemeToggle from "../../components/ThemeToggle";
+
+const ANDROID_APK_URL = import.meta.env.VITE_ANDROID_APK_URL || "https://expo.dev/accounts/vinay_18/projects/agrispine/builds/e4c3f023-ccb9-427b-ae73-7fae3e1ce8dc";
 
 // ==========================================
 // REUSABLE MOCKUPS FOR FEATURES
@@ -536,13 +538,23 @@ const Landing = () => {
                             {t('landing.logo_first', { defaultValue: 'Agri' })}<span className="text-green-600">{t('landing.logo_second', { defaultValue: 'Spine' })}</span>
                         </span>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3 sm:gap-4">
                         <ThemeToggle />
                         <LanguageSwitcher />
+                        <a
+                            href={ANDROID_APK_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hidden lg:inline-flex items-center gap-2 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 rounded-full text-xs font-bold transition-all shadow-xs hover:scale-105 active:scale-95"
+                            title={t('landing.download_android_app', { defaultValue: 'Download Android App' })}
+                        >
+                            <Smartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <span>{t('landing.download_android_app', { defaultValue: 'Download App' })}</span>
+                        </a>
                         <button onClick={() => navigate('/login')} className="hidden sm:block text-slate-600 dark:text-slate-300 font-bold hover:text-green-600 dark:hover:text-green-400 transition-colors">
                             {t('landing.login', { defaultValue: 'Login' })}
                         </button>
-                        <button onClick={() => navigate('/register')} className="bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-6 py-2.5 rounded-full font-bold hover:bg-green-600 dark:hover:bg-green-500 hover:text-white transition-all shadow-md">
+                        <button onClick={() => navigate('/register')} className="bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-5 sm:px-6 py-2.5 rounded-full font-bold hover:bg-green-600 dark:hover:bg-green-500 hover:text-white transition-all shadow-md text-sm">
                             {t('landing.register', { defaultValue: 'Register' })}
                         </button>
                     </div>
@@ -551,7 +563,7 @@ const Landing = () => {
 
             <main className="flex-1 pt-20">
                 {/* Hero Section */}
-                <section className="relative overflow-hidden bg-white dark:bg-slate-950 pt-24 pb-32 lg:pt-40 lg:pb-48 border-b border-slate-100 dark:border-slate-900">
+                <section className="relative overflow-hidden bg-white dark:bg-slate-950 pt-20 pb-28 lg:pt-36 lg:pb-40 border-b border-slate-100 dark:border-slate-900">
                     <div className="absolute top-0 inset-x-0 h-40 bg-gradient-to-b from-green-50 dark:from-green-950/20 to-transparent"></div>
                     <div className="max-w-7xl mx-auto px-6 text-center relative z-10">
                         {/* HERO TITLE - REDUCED SIZE */}
@@ -562,14 +574,38 @@ const Landing = () => {
                             {t('landing.hero_desc', { defaultValue: 'Manage crops, automate labor settlements, track market prices, and stay connected with your village—all in one premium platform.' })}
                         </p>
                         
-                        <div className="flex flex-col sm:flex-row justify-center gap-6">
-                            <button onClick={() => navigate('/register')} className="px-10 py-5 bg-green-600 hover:bg-green-700 text-white rounded-[2rem] font-black text-xl transition-all shadow-xl shadow-green-600/30 flex items-center justify-center gap-3 hover:scale-105 active:scale-95">
-                                {t('landing.hero_btn_primary', { defaultValue: 'Join AgriSpine' })} <ArrowRight className="w-6 h-6" />
+                        <div className="flex flex-col sm:flex-row justify-center items-center gap-4 sm:gap-5 max-w-3xl mx-auto">
+                            <button onClick={() => navigate('/register')} className="w-full sm:w-auto px-8 py-4 bg-green-600 hover:bg-green-700 text-white rounded-[2rem] font-black text-lg transition-all shadow-xl shadow-green-600/30 flex items-center justify-center gap-3 hover:scale-105 active:scale-95">
+                                {t('landing.hero_btn_primary', { defaultValue: 'Join AgriSpine' })} <ArrowRight className="w-5 h-5" />
                             </button>
-                            <button onClick={() => scrollTo('crops')} className="px-10 py-5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-white rounded-[2rem] font-black text-xl transition-all flex items-center justify-center gap-3 hover:scale-105 active:scale-95">
+
+                            <a
+                                href={ANDROID_APK_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full sm:w-auto px-6 py-3 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 rounded-[2rem] font-bold transition-all shadow-xl flex items-center justify-center gap-3 hover:scale-105 active:scale-95 border border-slate-700/40 dark:border-slate-200 group"
+                            >
+                                <div className="w-8 h-8 rounded-full bg-emerald-500/20 dark:bg-emerald-500/30 flex items-center justify-center text-emerald-400 dark:text-emerald-600 shrink-0">
+                                    <Smartphone className="w-4 h-4" />
+                                </div>
+                                <div className="text-left">
+                                    <span className="block text-sm font-extrabold leading-tight">{t('landing.download_android_app', { defaultValue: 'Download Android App' })}</span>
+                                    <span className="block text-[11px] font-semibold text-emerald-400 dark:text-emerald-600 leading-tight">
+                                        {t('landing.android_apk_badge', { defaultValue: 'Android APK • v1.0' })}
+                                    </span>
+                                </div>
+                                <Download className="w-4 h-4 ml-1 opacity-70 group-hover:opacity-100 group-hover:translate-y-0.5 transition-all" />
+                            </a>
+
+                            <button onClick={() => scrollTo('crops')} className="w-full sm:w-auto px-7 py-4 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-[2rem] font-bold text-base transition-all flex items-center justify-center gap-2 hover:scale-105 active:scale-95">
                                 {t('landing.hero_btn_secondary', { defaultValue: 'Explore Features' })}
                             </button>
                         </div>
+
+                        <p className="mt-5 text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium flex items-center justify-center gap-2">
+                            <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0" />
+                            <span>{t('landing.get_mobile_app_desc', { defaultValue: 'Use AgriSpine on your phone with voice assistant & offline-ready support' })}</span>
+                        </p>
                     </div>
                 </section>
 
@@ -742,6 +778,45 @@ const Landing = () => {
                         bgColor="bg-white dark:bg-slate-950"
                     />
                 </div>
+
+                {/* Dedicated Mobile App CTA Banner */}
+                <section className="py-20 bg-gradient-to-br from-emerald-950 via-slate-900 to-green-950 text-white relative overflow-hidden border-t border-slate-800">
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.15),transparent_50%)] pointer-events-none"></div>
+                    <div className="max-w-7xl mx-auto px-6 relative z-10">
+                        <div className="bg-gradient-to-r from-emerald-900/60 to-slate-900/80 rounded-3xl p-8 sm:p-12 border border-emerald-500/20 backdrop-blur-xl shadow-2xl flex flex-col lg:flex-row items-center justify-between gap-10">
+                            <div className="flex-1 space-y-4 text-center lg:text-left">
+                                <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/20 border border-emerald-400/30 rounded-full text-emerald-300 text-xs font-bold uppercase tracking-wider">
+                                    <Smartphone className="w-3.5 h-3.5" />
+                                    <span>{t('landing.android_apk_badge', { defaultValue: 'Android APK • v1.0' })}</span>
+                                </div>
+                                <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                                    {t('landing.mobile_app_section_title', { defaultValue: 'Experience AgriSpine on Your Android Phone' })}
+                                </h2>
+                                <p className="text-slate-300 text-base sm:text-lg max-w-2xl leading-relaxed">
+                                    {t('landing.mobile_app_section_sub', { defaultValue: 'Voice-enabled GramSathi AI assistant, daily labor tracking, instant weather alerts, and direct crop market on the go.' })}
+                                </p>
+                                <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-4">
+                                    <a
+                                        href={ANDROID_APK_URL}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="px-8 py-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded-2xl font-black text-base transition-all shadow-lg shadow-emerald-500/30 flex items-center gap-3 hover:scale-105 active:scale-95"
+                                    >
+                                        <Download className="w-5 h-5" />
+                                        <span>{t('landing.download_android_app', { defaultValue: 'Download Android App' })}</span>
+                                    </a>
+                                </div>
+                            </div>
+                            <div className="flex flex-col items-center justify-center p-6 bg-white/5 border border-white/10 rounded-2xl text-center shrink-0">
+                                <div className="w-20 h-20 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400 mb-3 shadow-inner">
+                                    <Smartphone className="w-10 h-10" />
+                                </div>
+                                <span className="text-sm font-bold text-white">AgriSpine Android</span>
+                                <span className="text-xs text-emerald-300 mt-0.5">{t('landing.download_apk_sub', { defaultValue: 'Direct APK Download • Free' })}</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
             </main>
 
             {/* Simple Footer */}

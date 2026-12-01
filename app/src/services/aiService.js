@@ -36,7 +36,7 @@ export const aiService = {
   },
 
   // Send message to GramSathi AI
-  sendMessage: async ({ sessionId, message, language = 'en' }) => {
+  sendMessage: async ({ sessionId, message, language = 'en', currentPageContext = null }) => {
     const startTime = Date.now();
     if (__DEV__) {
       console.log(`[GramSathi] Sending chat message to ${API_BASE_URL}${API_ENDPOINTS.AI_CHAT_SEND} (session: ${sessionId}, lang: ${language})`);
@@ -46,7 +46,10 @@ export const aiService = {
         session_id: sessionId,
         message,
         language,
-        current_page_context: { path: '/mobile/ai-chat' },
+        current_page_context: {
+          path: currentPageContext?.source_path || '/mobile/ai-chat',
+          ...(currentPageContext || {}),
+        },
       });
       if (__DEV__) {
         console.log(`[GramSathi] Response received in ${Date.now() - startTime}ms`);

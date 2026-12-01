@@ -21,6 +21,7 @@ import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import NoSearchResults from '../../components/NoSearchResults';
 import { CardSkeleton } from '../../components/LoadingSkeleton';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import groupService from '../../services/groupService';
 import { useAuth } from '../../hooks/useAuth';
 import { useTranslation } from '../../hooks/useTranslation';
@@ -270,6 +271,14 @@ const GroupsListScreen = ({ navigation }) => {
           </TouchableOpacity>
         }
       />
+      <View style={{ paddingHorizontal: 16, paddingVertical: 6, flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <ContextualAIButton
+          compact
+          contextModule="workgroups"
+          contextLabel={t('groups_ui.title', 'Workgroups')}
+          suggestedPrompt={t('ai.prompt_workgroups', 'Show my workgroup earnings and pending settlements')}
+        />
+      </View>
 
       {loading ? (
         <View style={styles.loadingContainer}>

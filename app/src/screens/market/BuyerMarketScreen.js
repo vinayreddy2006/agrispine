@@ -21,6 +21,7 @@ import Avatar from '../../components/Avatar';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import { ListSkeleton } from '../../components/LoadingSkeleton';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import cropService from '../../services/cropService';
 import { useTranslation } from '../../hooks/useTranslation';
 import { formatCurrency } from '../../utils/formatters';
@@ -199,6 +200,14 @@ const BuyerMarketScreen = ({ navigation }) => {
           </TouchableOpacity>
         }
       />
+      <View style={{ paddingHorizontal: 16, paddingVertical: 6, flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <ContextualAIButton
+          compact
+          contextModule="market"
+          contextLabel={t('market_ui.buyer_title', 'Buyer Produce Market')}
+          suggestedPrompt={t('ai.prompt_market', 'Help me price and list my harvest in the direct market')}
+        />
+      </View>
 
       {/* Search Bar */}
       <View style={styles.searchContainer}>

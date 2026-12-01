@@ -20,6 +20,7 @@ import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import AppImage from '../../components/AppImage';
 import { ListSkeleton } from '../../components/LoadingSkeleton';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import machineService from '../../services/machineService';
 import { useTranslation } from '../../hooks/useTranslation';
 import { formatCurrency } from '../../utils/formatters';
@@ -182,6 +183,14 @@ const MachineryBrowseScreen = ({ navigation }) => {
           </View>
         }
       />
+      <View style={{ paddingHorizontal: 16, paddingVertical: 6, flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <ContextualAIButton
+          compact
+          contextModule="machinery"
+          contextLabel={t('machinery_ui.title', 'Rent Machinery')}
+          suggestedPrompt={t('ai.prompt_machinery', 'Help me find available tractors or harvesters nearby')}
+        />
+      </View>
 
       {/* Search Bar */}
       <View style={styles.searchContainer}>

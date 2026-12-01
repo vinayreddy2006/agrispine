@@ -12,6 +12,7 @@ import ErrorState from '../../components/ui/ErrorState';
 import NoSearchResults from '../../components/ui/NoSearchResults';
 import PermissionDenied from '../../components/ui/PermissionDenied';
 import { CardSkeleton, StatCardSkeleton, TableRowSkeleton } from '../../components/ui/LoadingSkeleton';
+import ContextualAIButton from '../../components/common/ContextualAIButton';
 import { getUserGroups, getPersonalDashboard } from '../../api/groupService';
 
 const GroupDashboard = () => {
@@ -156,7 +157,15 @@ const GroupDashboard = () => {
                 </div>
 
                 {/* Primary Section Switcher: My Workgroups vs Admin Dashboard */}
-                <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs self-start md:self-center">
+                <div className="flex flex-wrap items-center gap-2.5 self-start md:self-center">
+                    <ContextualAIButton
+                        contextModule="workgroups"
+                        contextLabel={t('groups_ui.title', 'Workgroups')}
+                        suggestedPrompt={t('ai.prompt_workgroups', 'Show my workgroup earnings and pending settlements')}
+                        label={t('ai.ask_about_groups', 'Ask AI about Workgroups')}
+                        variant="compact"
+                    />
+                    <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xs">
                     {/* Tab 1: My Workgroups */}
                     <button
                         onClick={() => setActiveSection('my_groups')}
@@ -204,6 +213,7 @@ const GroupDashboard = () => {
                             <span>Admin (No Groups)</span>
                         </div>
                     )}
+                    </div>
                 </div>
             </div>
 

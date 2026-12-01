@@ -10,6 +10,7 @@ import ErrorState from "../../components/ui/ErrorState";
 import NoSearchResults from "../../components/ui/NoSearchResults";
 import { CardSkeleton } from "../../components/ui/LoadingSkeleton";
 import SearchInput from "../../components/common/SearchInput";
+import ContextualAIButton from "../../components/common/ContextualAIButton";
 
 const Schemes = () => {
     const { t, i18n } = useTranslation();
@@ -84,7 +85,15 @@ const Schemes = () => {
         <div className="w-full h-full pb-20">
             <PageHeader 
                 title={t('schemes.title', { defaultValue: 'Govt Schemes' })} 
-                icon={Landmark} 
+                icon={Landmark}
+                rightActions={
+                    <ContextualAIButton
+                        contextModule="schemes"
+                        contextLabel={t('schemes.title', 'Govt Schemes')}
+                        suggestedPrompt={t('ai.prompt_schemes', 'Which government subsidies and schemes am I eligible for?')}
+                        variant="compact"
+                    />
+                }
             />
 
             {/* Content */}

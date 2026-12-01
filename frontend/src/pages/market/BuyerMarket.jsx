@@ -9,6 +9,7 @@ import EmptyState from "../../components/ui/EmptyState";
 import ErrorState from "../../components/ui/ErrorState";
 import NoSearchResults from "../../components/ui/NoSearchResults";
 import { CardSkeleton } from "../../components/ui/LoadingSkeleton";
+import ContextualAIButton from "../../components/common/ContextualAIButton";
 
 const BuyerMarket = () => {
     const { t } = useTranslation();
@@ -55,7 +56,18 @@ const BuyerMarket = () => {
 
     return (
         <div className="w-full pb-20 bg-slate-50 dark:bg-slate-950 min-h-screen">
-            <PageHeader title={t('market.title', { defaultValue: "Direct Farm Market" })} icon={ShoppingBag}>
+            <PageHeader
+                title={t('market.title', { defaultValue: "Direct Farm Market" })}
+                icon={ShoppingBag}
+                rightActions={
+                    <ContextualAIButton
+                        contextModule="market"
+                        contextLabel={t('market.title', 'Direct Farm Market')}
+                        suggestedPrompt={t('ai.prompt_market', 'Help me price and list my harvest in the direct market')}
+                        variant="compact"
+                    />
+                }
+            >
                 <div className="mt-3 mb-2 max-w-xl">
                     <SearchInput
                         placeholder={t('market.search', { defaultValue: "Search by crop name, farmer, or village..." })}

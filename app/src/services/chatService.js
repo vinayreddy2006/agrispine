@@ -36,6 +36,11 @@ export const chatService = {
     return await api.put(API_ENDPOINTS.CHAT_REACT_MSG(id), { emoji });
   },
 
+  // Remove reaction from message
+  removeReaction: async (id) => {
+    return await api.put(API_ENDPOINTS.CHAT_REACT_REMOVE_MSG(id));
+  },
+
   // Delete message
   deleteMessage: async (id) => {
     return await api.delete(API_ENDPOINTS.CHAT_DELETE_MSG(id));

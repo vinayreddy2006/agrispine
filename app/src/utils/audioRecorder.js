@@ -1,6 +1,6 @@
 import { Platform, Linking, Alert } from 'react-native';
 
-// Dynamically load expo-audio (primary for Expo SDK 58+)
+// Dynamically load expo-audio (Expo SDK 58+ audio engine)
 let ExpoAudio = null;
 try {
   ExpoAudio = require('expo-audio');
@@ -8,23 +8,14 @@ try {
   ExpoAudio = null;
 }
 
-// Dynamically load expo-av (fallback for older runtimes)
-let ExpoAV = null;
-try {
-  ExpoAV = require('expo-av');
-} catch (e) {
-  ExpoAV = null;
-}
-
 /**
  * Check if audio recording is supported in the current runtime
  */
 export const isAudioRecordingSupported = () => {
-  return !!(ExpoAudio || (ExpoAV && ExpoAV.Audio));
+  return !!ExpoAudio;
 };
 
 let activeRecorder = null;
-let activeEngine = null; // 'expo-audio' | 'expo-av'
 
 /**
  * Check and request microphone permissions with friendly alerts and deep link to Settings
@@ -33,15 +24,6 @@ export const requestMicrophonePermission = async () => {
   try {
     if (ExpoAudio && typeof ExpoAudio.requestRecordingPermissionsAsync === 'function') {
       const response = await ExpoAudio.requestRecordingPermissionsAsync();
-      return {
-        granted: response.granted,
-        status: response.status,
-        canAskAgain: response.canAskAgain,
-      };
-    }
-
-    if (ExpoAV && ExpoAV.Audio && typeof ExpoAV.Audio.requestPermissionsAsync === 'function') {
-      const response = await ExpoAV.Audio.requestPermissionsAsync();
       return {
         granted: response.granted,
         status: response.status,
@@ -107,7 +89,7 @@ export const startRecording = async () => {
     return { success: false, permissionDenied: true };
   }
 
-  // 3. Attempt recording with expo-audio (SDK 58 standard)
+  // 3. Start recording with expo-audio
   if (ExpoAudio) {
     try {
       if (typeof ExpoAudio.setAudioModeAsync === 'function') {
@@ -117,7 +99,6 @@ export const startRecording = async () => {
         }).catch((e) => console.log('[AudioRecorder] setAudioModeAsync notice:', e));
       }
 
-      // Check AudioModule.AudioRecorder or create options
       const AudioModule = ExpoAudio.AudioModule || (ExpoAudio.default && ExpoAudio.default.AudioModule);
       const presets = ExpoAudio.RecordingPresets || {};
       const options = presets.HIGH_QUALITY || {};
@@ -140,31 +121,10 @@ export const startRecording = async () => {
         }
 
         activeRecorder = recorder;
-        activeEngine = 'expo-audio';
         return { success: true, engine: 'expo-audio' };
       }
     } catch (err) {
-      console.warn('[AudioRecorder] expo-audio start failed, trying fallback:', err);
-    }
-  }
-
-  // 4. Fallback to expo-av if expo-audio failed or is unavailable
-  if (ExpoAV && ExpoAV.Audio) {
-    try {
-      await ExpoAV.Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
-
-      const { recording } = await ExpoAV.Audio.Recording.createAsync(
-        ExpoAV.Audio.RecordingOptionsPresets.HIGH_QUALITY
-      );
-
-      activeRecorder = recording;
-      activeEngine = 'expo-av';
-      return { success: true, engine: 'expo-av' };
-    } catch (err) {
-      console.error('[AudioRecorder] expo-av start failed:', err);
+      console.warn('[AudioRecorder] expo-audio start failed:', err);
       Alert.alert('Recording Error', 'Unable to initialize microphone recording: ' + (err.message || 'Unknown error'));
       return { success: false, error: err.message };
     }
@@ -185,19 +145,11 @@ export const stopRecording = async () => {
 
   try {
     let uri = null;
-
-    if (activeEngine === 'expo-audio') {
-      if (typeof activeRecorder.stop === 'function') {
-        await activeRecorder.stop();
-      }
-      uri = activeRecorder.uri;
-    } else if (activeEngine === 'expo-av') {
-      await activeRecorder.stopAndUnloadAsync();
-      uri = activeRecorder.getURI();
+    if (typeof activeRecorder.stop === 'function') {
+      await activeRecorder.stop();
     }
-
+    uri = activeRecorder.uri;
     activeRecorder = null;
-    activeEngine = null;
 
     if (!uri) {
       return { success: false, error: 'Recording produced no audio URI' };
@@ -210,7 +162,6 @@ export const stopRecording = async () => {
   } catch (err) {
     console.error('[AudioRecorder] Stop recording error:', err);
     activeRecorder = null;
-    activeEngine = null;
     return { success: false, error: err.message };
   }
 };
@@ -222,18 +173,13 @@ export const cancelRecording = async () => {
   if (!activeRecorder) return;
 
   try {
-    if (activeEngine === 'expo-audio') {
-      if (typeof activeRecorder.stop === 'function') {
-        await activeRecorder.stop();
-      }
-    } else if (activeEngine === 'expo-av') {
-      await activeRecorder.stopAndUnloadAsync();
+    if (typeof activeRecorder.stop === 'function') {
+      await activeRecorder.stop();
     }
   } catch (e) {
     // Ignore cleanup errors during cancel
   } finally {
     activeRecorder = null;
-    activeEngine = null;
   }
 };
 
@@ -245,4 +191,3 @@ export default {
   stopRecording,
   cancelRecording,
 };
-

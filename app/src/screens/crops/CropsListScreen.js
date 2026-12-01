@@ -19,6 +19,7 @@ import Button from '../../components/Button';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import { ListSkeleton } from '../../components/LoadingSkeleton';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import cropService from '../../services/cropService';
 import { useTranslation } from '../../hooks/useTranslation';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -150,6 +151,14 @@ const CropsListScreen = ({ navigation }) => {
           </TouchableOpacity>
         }
       />
+      <View style={{ paddingHorizontal: 16, paddingTop: 8, flexDirection: 'row', justifyContent: 'flex-end' }}>
+        <ContextualAIButton
+          compact
+          contextModule="crops"
+          contextLabel={t('crops_ui.title', 'My Crops')}
+          suggestedPrompt={t('ai.prompt_crops', 'Analyze my active crops and suggest next tasks')}
+        />
+      </View>
 
       {/* Search Input */}
       <View style={styles.searchContainer}>

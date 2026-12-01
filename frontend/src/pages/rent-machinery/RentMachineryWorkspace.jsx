@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import PageHeader from "../../components/common/PageHeader";
 import EmptyState from "../../components/ui/EmptyState";
+import ContextualAIButton from "../../components/common/ContextualAIButton";
 import NoSearchResults from "../../components/ui/NoSearchResults";
 import { CardSkeleton } from "../../components/ui/LoadingSkeleton";
 import LanguageSwitcher from "../../components/LanguageSwitcher";
@@ -490,7 +491,17 @@ const RentMachineryWorkspace = ({ defaultMode, defaultTab }) => {
             <PageHeader 
                 title={t('machinery_ui.title', 'Rent Machinery')}
                 icon={Tractor}
-                rightActions={<LanguageSwitcher />}
+                rightActions={
+                    <div className="flex items-center gap-2">
+                        <ContextualAIButton
+                            contextModule="machinery"
+                            contextLabel={t('machinery_ui.title', 'Machinery')}
+                            suggestedPrompt={t('ai.prompt_machinery', 'Help me find available tractors or harvesters nearby')}
+                            variant="compact"
+                        />
+                        <LanguageSwitcher />
+                    </div>
+                }
             />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">

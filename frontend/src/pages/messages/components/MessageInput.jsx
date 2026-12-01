@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { X, Smile, Paperclip, Send, Mic, Trash2, FileText, Camera, Image as ImageIcon, UserCircle, BarChart2 } from 'lucide-react';
 import EmojiPicker from 'emoji-picker-react';
 
@@ -30,6 +30,13 @@ const MessageInput = ({
     onTyping
 }) => {
     const [showAttachmentMenu, setShowAttachmentMenu] = useState(false);
+    const inputRef = useRef(null);
+
+    useEffect(() => {
+        if (replyingTo) {
+            inputRef.current?.focus();
+        }
+    }, [replyingTo]);
 
     if (selectionMode) return null;
 
@@ -133,6 +140,7 @@ const MessageInput = ({
 
                         <form onSubmit={sendMessage} className="flex-1">
                             <input 
+                                ref={inputRef}
                                 type="text" 
                                 value={currentMessage} 
                                 placeholder={(imagePreview || filePreview) ? t('village.add_caption', { defaultValue: "Add a caption..." }) : t('village.type_message', { defaultValue: "Message" })} 

@@ -22,6 +22,7 @@ import Button from '../../components/Button';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import { ListSkeleton } from '../../components/LoadingSkeleton';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import schemeService from '../../services/schemeService';
 import { useTranslation } from '../../hooks/useTranslation';
 
@@ -137,6 +138,14 @@ const SchemesScreen = ({ navigation }) => {
         title={t('schemes_ui.title', 'Government Schemes')}
         subtitle={t('schemes_ui.subtitle', 'Subsidies, Grants & Crop Insurance')}
         onBack={() => navigation.goBack()}
+        rightAction={
+          <ContextualAIButton
+            compact
+            contextModule="schemes"
+            contextLabel={t('schemes_ui.title', 'Government Schemes')}
+            suggestedPrompt={t('ai.prompt_schemes', 'Which government subsidies and schemes am I eligible for?')}
+          />
+        }
       />
 
       {/* Search Bar */}

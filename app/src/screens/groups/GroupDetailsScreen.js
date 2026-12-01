@@ -23,10 +23,12 @@ import Badge from '../../components/Badge';
 import { CardSkeleton } from '../../components/LoadingSkeleton';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import groupService from '../../services/groupService';
 import { useAuth } from '../../hooks/useAuth';
 import { useTranslation } from '../../hooks/useTranslation';
 import { formatCurrency, formatDate } from '../../utils/formatters';
+import { exportWorkgroupCSV, exportWorkgroupPDF } from '../../utils/reportExport';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -63,6 +65,10 @@ const GroupDetailsScreen = ({ route, navigation }) => {
 
   // Admin View Sub-Tab: 'overview' | 'members' | 'work' | 'settlements' | 'reports'
   const [adminTab, setAdminTab] = useState('overview');
+
+  // Card / Table view toggle for Work History (shared across member & admin work tabs)
+  const [workViewMode, setWorkViewMode] = useState('card'); // 'card' | 'table'
+  const [exportingType, setExportingType] = useState(null); // 'pdf' | 'csv' | null
 
   // --- Modals State ---
   // Record Work Modal
@@ -215,6 +221,104 @@ const GroupDetailsScreen = ({ route, navigation }) => {
       net: earned - owed,
     };
   }, [analytics, currentUserMember]);
+
+  // --- EXPORT REPORT HANDLER ---
+  const handleExportReport = async (formatType) => {
+    if (!records || records.length === 0) {
+      Alert.alert(
+        t('groups.no_data', 'No Data'),
+        t('groups.no_records_export', 'There are no work records to export.')
+      );
+      return;
+    }
+    try {
+      setExportingType(formatType);
+      const payload = {
+        groupName: group?.name || 'WorkGroup',
+        records,
+        members: activeMembers,
+        analytics,
+      };
+      if (formatType === 'csv') {
+        await exportWorkgroupCSV(payload);
+      } else {
+        await exportWorkgroupPDF(payload);
+      }
+    } catch (err) {
+      if (err?.message !== 'NO_RECORDS') {
+        Alert.alert(
+          t('common.error', 'Error'),
+          t('groups.export_failed', 'Unable to export report right now. Please try again.')
+        );
+      }
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  // --- SHARED HORIZONTAL WORK TABLE ---
+  const renderWorkTable = () => (
+    <Card style={styles.tableCard}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={true}>
+        <View>
+          <View style={styles.tableHeaderRow}>
+            <Text style={[styles.tableHeaderCell, { width: 92 }]}>{t('groups.col_date', 'Date')}</Text>
+            <Text style={[styles.tableHeaderCell, { width: 120 }]}>{t('groups.col_landowner', 'Landowner')}</Text>
+            <Text style={[styles.tableHeaderCell, { width: 135 }]}>{t('groups.col_activity', 'Crop / Activity')}</Text>
+            <Text style={[styles.tableHeaderCell, { width: 64, textAlign: 'right' }]}>{t('groups.col_acres', 'Acres')}</Text>
+            <Text style={[styles.tableHeaderCell, { width: 88, textAlign: 'right' }]}>{t('groups.col_total', 'Total (₹)')}</Text>
+            <Text style={[styles.tableHeaderCell, { width: 76, textAlign: 'center' }]}>{t('groups.col_workers', 'Workers')}</Text>
+            <Text style={[styles.tableHeaderCell, { width: 92, textAlign: 'right' }]}>{t('groups.col_wage', 'Wage/Person')}</Text>
+            <Text style={[styles.tableHeaderCell, { width: 92, textAlign: 'center' }]}>{t('groups.col_status', 'Status')}</Text>
+          </View>
+          {records.map((record, idx) => {
+            const status = record.paymentStatus || 'PENDING';
+            const statusColor =
+              status === 'SETTLED' ? '#047857' : status === 'PARTIAL' ? '#B45309' : '#B91C1C';
+            const statusBg =
+              status === 'SETTLED' ? '#D1FAE5' : status === 'PARTIAL' ? '#FEF3C7' : '#FEE2E2';
+            return (
+              <TouchableOpacity
+                key={record._id}
+                style={[styles.tableRow, idx % 2 === 1 && styles.tableRowAlt]}
+                onPress={() => {
+                  setSelectedRecord(record);
+                  setIsRecordDetailsModalOpen(true);
+                }}
+              >
+                <Text style={[styles.tableCell, { width: 92, fontWeight: '600' }]} numberOfLines={1}>
+                  {formatDate(record.date)}
+                </Text>
+                <Text style={[styles.tableCell, { width: 120 }]} numberOfLines={1}>
+                  {record.landOwnerName || '-'}
+                </Text>
+                <Text style={[styles.tableCell, { width: 135, color: colors.primary, fontWeight: '600' }]} numberOfLines={1}>
+                  {record.activityType} ({record.crop || '-'})
+                </Text>
+                <Text style={[styles.tableCell, { width: 64, textAlign: 'right' }]}>
+                  {record.acres || 0}
+                </Text>
+                <Text style={[styles.tableCell, { width: 88, textAlign: 'right', fontWeight: '700' }]}>
+                  {formatCurrency(record.totalAmount || 0)}
+                </Text>
+                <Text style={[styles.tableCell, { width: 76, textAlign: 'center' }]}>
+                  {record.attendance?.length || 0}
+                </Text>
+                <Text style={[styles.tableCell, { width: 92, textAlign: 'right', color: '#059669', fontWeight: '700' }]}>
+                  {formatCurrency(record.wagePerPerson || 0)}
+                </Text>
+                <View style={{ width: 92, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={[styles.tableStatusBadge, { backgroundColor: statusBg }]}>
+                    <Text style={[styles.tableStatusText, { color: statusColor }]}>{status}</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </Card>
+  );
 
   // --- RECORD WORK HANDLERS ---
   const handleOpenRecordWork = () => {
@@ -600,6 +704,15 @@ const GroupDetailsScreen = ({ route, navigation }) => {
           <Text style={styles.headerSub}>
             {group.village || 'Telangana'} • {activeMembers.length} Members
           </Text>
+          <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
+            <ContextualAIButton
+              compact
+              contextModule="workgroup"
+              contextId={group._id}
+              contextLabel={group.name}
+              suggestedPrompt={`Summarize work records and pending settlements for ${group.name}`}
+            />
+          </View>
         </View>
 
         {/* View Mode Switcher Pill (for Admins / Owners) */}
@@ -652,55 +765,75 @@ const GroupDetailsScreen = ({ route, navigation }) => {
         )}
       </View>
 
-      {/* Sub-Tabs: Member View vs Admin View */}
+      {/* Sub-Tabs: Member View vs Admin View (Horizontal Pill Chips) */}
       {viewMode === 'member' ? (
-        <View style={styles.subTabBar}>
-          {[
-            { id: 'overview', label: t('groups.overview', 'Overview'), icon: 'view-dashboard-outline' },
-            { id: 'work', label: `${t('groups.work', 'Work')} (${records.length})`, icon: 'clipboard-text-outline' },
-            { id: 'settlements', label: t('groups.settlements', 'Settlements'), icon: 'cash-multiple' },
-            { id: 'members', label: `${t('groups.members', 'Members')} (${activeMembers.length})`, icon: 'account-multiple-outline' },
-          ].map((tab) => (
-            <TouchableOpacity
-              key={tab.id}
-              style={[styles.subTabBtn, memberTab === tab.id && styles.subTabBtnActive]}
-              onPress={() => setMemberTab(tab.id)}
-            >
-              <MaterialCommunityIcons
-                name={tab.icon}
-                size={16}
-                color={memberTab === tab.id ? colors.primary : colors.textSecondary}
-              />
-              <Text style={[styles.subTabText, memberTab === tab.id && styles.subTabTextActive]}>
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={styles.subTabWrapper}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.subTabScrollContent}
+          >
+            {[
+              { id: 'overview', label: t('groups.overview', 'Overview'), icon: 'view-dashboard-outline' },
+              { id: 'work', label: `${t('groups.work', 'Work')} (${records.length})`, icon: 'clipboard-text-outline' },
+              { id: 'settlements', label: t('groups.settlements', 'Settlements'), icon: 'cash-multiple' },
+              { id: 'members', label: `${t('groups.members', 'Members')} (${activeMembers.length})`, icon: 'account-multiple-outline' },
+            ].map((tab) => {
+              const isActive = memberTab === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  style={[styles.subTabChip, isActive && styles.subTabChipActive]}
+                  onPress={() => setMemberTab(tab.id)}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons
+                    name={tab.icon}
+                    size={16}
+                    color={isActive ? '#FFFFFF' : colors.textSecondary}
+                  />
+                  <Text style={[styles.subTabChipText, isActive && styles.subTabChipTextActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
       ) : (
-        <View style={styles.subTabBar}>
-          {[
-            { id: 'overview', label: t('groups.overview', 'Overview'), icon: 'chart-pie' },
-            { id: 'members', label: `${t('groups.members', 'Members')} (${activeMembers.length})`, icon: 'account-cog-outline' },
-            { id: 'work', label: `${t('groups.work', 'Work')} (${records.length})`, icon: 'clipboard-list-outline' },
-            { id: 'settlements', label: t('groups.settlements', 'Settlements'), icon: 'scale-balance' },
-            { id: 'reports', label: t('groups.reports', 'Reports'), icon: 'file-chart-outline' },
-          ].map((tab) => (
-            <TouchableOpacity
-              key={tab.id}
-              style={[styles.subTabBtn, adminTab === tab.id && styles.subTabBtnActiveAdmin]}
-              onPress={() => setAdminTab(tab.id)}
-            >
-              <MaterialCommunityIcons
-                name={tab.icon}
-                size={16}
-                color={adminTab === tab.id ? '#7C3AED' : colors.textSecondary}
-              />
-              <Text style={[styles.subTabText, adminTab === tab.id && { color: '#7C3AED', fontWeight: '800' }]}>
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={styles.subTabWrapper}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.subTabScrollContent}
+          >
+            {[
+              { id: 'overview', label: t('groups.overview', 'Overview'), icon: 'chart-pie' },
+              { id: 'members', label: `${t('groups.members', 'Members')} (${activeMembers.length})`, icon: 'account-cog-outline' },
+              { id: 'work', label: `${t('groups.work', 'Work')} (${records.length})`, icon: 'clipboard-list-outline' },
+              { id: 'settlements', label: t('groups.settlements', 'Settlements'), icon: 'scale-balance' },
+              { id: 'reports', label: t('groups.reports', 'Reports'), icon: 'file-chart-outline' },
+            ].map((tab) => {
+              const isActive = adminTab === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  style={[styles.subTabChip, isActive && styles.subTabChipActiveAdmin]}
+                  onPress={() => setAdminTab(tab.id)}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons
+                    name={tab.icon}
+                    size={16}
+                    color={isActive ? '#FFFFFF' : colors.textSecondary}
+                  />
+                  <Text style={[styles.subTabChipText, isActive && styles.subTabChipTextActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
       )}
 
@@ -804,12 +937,55 @@ const GroupDetailsScreen = ({ route, navigation }) => {
             {/* 2. MEMBER WORK HISTORY */}
             {memberTab === 'work' && (
               <View style={styles.tabContent}>
+                <View style={styles.listHeaderRow}>
+                  <View style={styles.viewToggleGroup}>
+                    <TouchableOpacity
+                      style={[styles.viewToggleBtn, workViewMode === 'card' && styles.viewToggleBtnActive]}
+                      onPress={() => setWorkViewMode('card')}
+                    >
+                      <MaterialCommunityIcons
+                        name="view-agenda-outline"
+                        size={15}
+                        color={workViewMode === 'card' ? colors.primary : colors.textSecondary}
+                      />
+                      <Text style={[styles.viewToggleText, workViewMode === 'card' && styles.viewToggleTextActive]}>
+                        {t('groups.card_view', 'Card View')}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.viewToggleBtn, workViewMode === 'table' && styles.viewToggleBtnActive]}
+                      onPress={() => setWorkViewMode('table')}
+                    >
+                      <MaterialCommunityIcons
+                        name="table"
+                        size={15}
+                        color={workViewMode === 'table' ? colors.primary : colors.textSecondary}
+                      />
+                      <Text style={[styles.viewToggleText, workViewMode === 'table' && styles.viewToggleTextActive]}>
+                        {t('groups.table_view', 'Table View')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                  {records.length > 0 && (
+                    <TouchableOpacity
+                      style={styles.exportMiniBtn}
+                      onPress={() => handleExportReport('pdf')}
+                      disabled={exportingType !== null}
+                    >
+                      <MaterialCommunityIcons name="file-pdf-box" size={16} color="#DC2626" />
+                      <Text style={styles.exportMiniBtnText}>{t('groups.export_pdf', 'PDF')}</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
                 {records.length === 0 ? (
                   <EmptyState
                     icon="clipboard-text-clock-outline"
                     title="No Work Records Yet"
                     description="When work sessions are logged by group admins, individual labor hours and wage breakdowns will appear here."
                   />
+                ) : workViewMode === 'table' ? (
+                  renderWorkTable()
                 ) : (
                   records.map((record) => {
                     const isAttending =
@@ -1150,11 +1326,50 @@ const GroupDetailsScreen = ({ route, navigation }) => {
             {adminTab === 'work' && (
               <View style={styles.tabContent}>
                 <View style={styles.listHeaderRow}>
-                  <Text style={styles.listHeaderCount}>{records.length} Work Sessions Logged</Text>
-                  <TouchableOpacity style={styles.addMemberBtn} onPress={handleOpenRecordWork}>
-                    <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
-                    <Text style={styles.addMemberBtnText}>Record Work</Text>
-                  </TouchableOpacity>
+                  <View style={styles.viewToggleGroup}>
+                    <TouchableOpacity
+                      style={[styles.viewToggleBtn, workViewMode === 'card' && styles.viewToggleBtnActive]}
+                      onPress={() => setWorkViewMode('card')}
+                    >
+                      <MaterialCommunityIcons
+                        name="view-agenda-outline"
+                        size={15}
+                        color={workViewMode === 'card' ? colors.primary : colors.textSecondary}
+                      />
+                      <Text style={[styles.viewToggleText, workViewMode === 'card' && styles.viewToggleTextActive]}>
+                        {t('groups.card_view', 'Card View')}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.viewToggleBtn, workViewMode === 'table' && styles.viewToggleBtnActive]}
+                      onPress={() => setWorkViewMode('table')}
+                    >
+                      <MaterialCommunityIcons
+                        name="table"
+                        size={15}
+                        color={workViewMode === 'table' ? colors.primary : colors.textSecondary}
+                      />
+                      <Text style={[styles.viewToggleText, workViewMode === 'table' && styles.viewToggleTextActive]}>
+                        {t('groups.table_view', 'Table View')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {records.length > 0 && (
+                      <TouchableOpacity
+                        style={styles.exportMiniBtn}
+                        onPress={() => handleExportReport('pdf')}
+                        disabled={exportingType !== null}
+                      >
+                        <MaterialCommunityIcons name="download" size={15} color={colors.textPrimary} />
+                        <Text style={styles.exportMiniBtnText}>{t('groups.export_pdf', 'PDF')}</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity style={styles.addMemberBtn} onPress={handleOpenRecordWork}>
+                      <MaterialCommunityIcons name="plus" size={16} color="#FFFFFF" />
+                      <Text style={styles.addMemberBtnText}>{t('groups.record_work', 'Record Work')}</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
                 {records.length === 0 ? (
@@ -1165,6 +1380,8 @@ const GroupDetailsScreen = ({ route, navigation }) => {
                     actionTitle="Record First Session"
                     onAction={handleOpenRecordWork}
                   />
+                ) : workViewMode === 'table' ? (
+                  renderWorkTable()
                 ) : (
                   records.map((record) => (
                     <TouchableOpacity
@@ -1351,24 +1568,112 @@ const GroupDetailsScreen = ({ route, navigation }) => {
             {adminTab === 'reports' && (
               <View style={styles.tabContent}>
                 <Card style={styles.reportSummaryCard}>
-                  <Text style={styles.reportTitle}>Workgroup Performance Summary</Text>
+                  <Text style={styles.reportTitle}>{t('groups.performance_summary', 'Workgroup Performance Summary')}</Text>
                   <View style={styles.reportMetricsRow}>
                     <View style={styles.reportMetric}>
                       <Text style={styles.reportMetricVal}>{records.length}</Text>
-                      <Text style={styles.reportMetricLabel}>Work Sessions</Text>
+                      <Text style={styles.reportMetricLabel}>{t('groups.work_sessions', 'Work Sessions')}</Text>
                     </View>
                     <View style={styles.reportMetric}>
                       <Text style={styles.reportMetricVal}>{(analytics?.totalAcres || 0).toFixed(1)}</Text>
-                      <Text style={styles.reportMetricLabel}>Total Acres</Text>
+                      <Text style={styles.reportMetricLabel}>{t('groups.total_acres', 'Total Acres')}</Text>
                     </View>
                     <View style={styles.reportMetric}>
                       <Text style={[styles.reportMetricVal, { color: '#059669' }]}>
                         {formatCurrency(analytics?.totalEarnings || 0)}
                       </Text>
-                      <Text style={styles.reportMetricLabel}>Total Wages</Text>
+                      <Text style={styles.reportMetricLabel}>{t('groups.total_wages', 'Total Wages')}</Text>
                     </View>
                   </View>
                 </Card>
+
+                {/* Downloadable Report Actions (PDF & Excel/CSV) */}
+                <View style={styles.exportActionsRow}>
+                  <TouchableOpacity
+                    style={[styles.exportCardBtn, { borderLeftColor: '#DC2626' }]}
+                    onPress={() => handleExportReport('pdf')}
+                    disabled={exportingType !== null}
+                    activeOpacity={0.8}
+                  >
+                    <View style={[styles.exportIconBox, { backgroundColor: '#FEE2E2' }]}>
+                      {exportingType === 'pdf' ? (
+                        <ActivityIndicator size="small" color="#DC2626" />
+                      ) : (
+                        <MaterialCommunityIcons name="file-pdf-box" size={24} color="#DC2626" />
+                      )}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.exportCardTitle}>{t('groups.export_pdf_title', 'Work History (PDF)')}</Text>
+                      <Text style={styles.exportCardSub}>{t('groups.export_pdf_desc', 'Formatted printable summary & table')}</Text>
+                    </View>
+                    <MaterialCommunityIcons name="download" size={20} color={colors.textSecondary} />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.exportCardBtn, { borderLeftColor: '#16A34A' }]}
+                    onPress={() => handleExportReport('csv')}
+                    disabled={exportingType !== null}
+                    activeOpacity={0.8}
+                  >
+                    <View style={[styles.exportIconBox, { backgroundColor: '#DCFCE7' }]}>
+                      {exportingType === 'csv' ? (
+                        <ActivityIndicator size="small" color="#16A34A" />
+                      ) : (
+                        <MaterialCommunityIcons name="file-excel-box" size={24} color="#16A34A" />
+                      )}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.exportCardTitle}>{t('groups.export_excel_title', 'Detailed Data (CSV / Excel)')}</Text>
+                      <Text style={styles.exportCardSub}>{t('groups.export_excel_desc', 'Spreadsheet-ready records & member totals')}</Text>
+                    </View>
+                    <MaterialCommunityIcons name="download" size={20} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Member Breakdown Matrix Table */}
+                {activeMembers.length > 0 && (
+                  <Card style={styles.tableCard}>
+                    <Text style={styles.matrixHeading}>{t('groups.member_breakdown', 'Member Attendance & Wage Matrix')}</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={true}>
+                      <View>
+                        <View style={styles.tableHeaderRow}>
+                          <Text style={[styles.tableHeaderCell, { width: 120 }]}>{t('groups.col_name', 'Name')}</Text>
+                          <Text style={[styles.tableHeaderCell, { width: 76 }]}>{t('groups.col_role', 'Role')}</Text>
+                          <Text style={[styles.tableHeaderCell, { width: 84, textAlign: 'center' }]}>{t('groups.col_days', 'Days Worked')}</Text>
+                          <Text style={[styles.tableHeaderCell, { width: 96, textAlign: 'right' }]}>{t('groups.col_earned', 'Total Earned')}</Text>
+                          <Text style={[styles.tableHeaderCell, { width: 86, textAlign: 'right' }]}>{t('groups.col_paid', 'Paid')}</Text>
+                          <Text style={[styles.tableHeaderCell, { width: 92, textAlign: 'right' }]}>{t('groups.col_pending', 'Pending')}</Text>
+                        </View>
+                        {activeMembers.map((m, idx) => {
+                          let days = 0;
+                          let earned = 0;
+                          let paid = 0;
+                          records.forEach((r) => {
+                            const present = Array.isArray(r.attendance) && r.attendance.some((id) => String(id) === String(m._id));
+                            if (present) {
+                              days += 1;
+                              const wage = Number(r.wagePerPerson || 0);
+                              earned += wage;
+                              const settled = Array.isArray(r.settledMembers) && r.settledMembers.some((id) => String(id) === String(m._id));
+                              if (settled) paid += wage;
+                            }
+                          });
+                          const pending = Math.max(0, Math.round(earned - paid));
+                          return (
+                            <View key={m._id} style={[styles.tableRow, idx % 2 === 1 && styles.tableRowAlt]}>
+                              <Text style={[styles.tableCell, { width: 120, fontWeight: '700' }]} numberOfLines={1}>{m.name}</Text>
+                              <Text style={[styles.tableCell, { width: 76, textTransform: 'capitalize' }]} numberOfLines={1}>{m.role || 'member'}</Text>
+                              <Text style={[styles.tableCell, { width: 84, textAlign: 'center', fontWeight: '600' }]}>{days}</Text>
+                              <Text style={[styles.tableCell, { width: 96, textAlign: 'right', fontWeight: '700', color: '#059669' }]}>{formatCurrency(Math.round(earned))}</Text>
+                              <Text style={[styles.tableCell, { width: 86, textAlign: 'right' }]}>{formatCurrency(Math.round(paid))}</Text>
+                              <Text style={[styles.tableCell, { width: 92, textAlign: 'right', fontWeight: '700', color: pending > 0 ? '#D97706' : '#059669' }]}>{formatCurrency(pending)}</Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </ScrollView>
+                  </Card>
+                )}
 
                 <Card style={styles.reportInfoCard}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
@@ -2089,36 +2394,172 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textSecondary,
   },
-  subTabBar: {
-    flexDirection: 'row',
+  subTabWrapper: {
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  subTabBtn: {
-    flex: 1,
+  subTabScrollContent: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 10,
+    alignItems: 'center',
+  },
+  subTabChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 10,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
-  subTabBtnActive: {
-    borderBottomColor: colors.primary,
+  subTabChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
-  subTabBtnActiveAdmin: {
-    borderBottomColor: '#7C3AED',
+  subTabChipActiveAdmin: {
+    backgroundColor: '#7C3AED',
+    borderColor: '#7C3AED',
   },
-  subTabText: {
-    fontSize: 11.5,
+  subTabChipText: {
+    fontSize: 13,
     fontWeight: '600',
     color: colors.textSecondary,
   },
-  subTabTextActive: {
+  subTabChipTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  viewToggleGroup: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 10,
+    padding: 3,
+    gap: 2,
+  },
+  viewToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  viewToggleBtnActive: {
+    backgroundColor: '#FFFFFF',
+    elevation: 1,
+  },
+  viewToggleText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  viewToggleTextActive: {
     color: colors.primary,
-    fontWeight: '800',
+    fontWeight: '700',
+  },
+  exportMiniBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  exportMiniBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  tableCard: {
+    padding: 0,
+    overflow: 'hidden',
+  },
+  matrixHeading: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 8,
+  },
+  tableHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  tableHeaderCell: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    paddingHorizontal: 6,
+  },
+  tableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: '#FFFFFF',
+  },
+  tableRowAlt: {
+    backgroundColor: '#F8FAFC',
+  },
+  tableCell: {
+    fontSize: 12.5,
+    color: colors.textPrimary,
+    paddingHorizontal: 6,
+  },
+  tableStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  tableStatusText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  exportActionsRow: {
+    gap: 10,
+  },
+  exportCardBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderLeftWidth: 4,
+  },
+  exportIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exportCardTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  exportCardSub: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
   scrollContent: {
     padding: 16,

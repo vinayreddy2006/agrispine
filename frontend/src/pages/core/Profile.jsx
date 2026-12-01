@@ -5,7 +5,8 @@ import Swal from "sweetalert2";
 import { 
     User, MapPin, Phone, Edit2, Save, ArrowLeft, LogOut, Camera, 
     Loader2, Leaf, Droplets, BookOpen, Activity, TreePine, Trash2, 
-    Plus, Shield, Ban, Tractor, Star, CheckCircle2, Navigation, Sparkles 
+    Plus, Shield, Ban, Tractor, Star, CheckCircle2, Navigation, Sparkles,
+    Smartphone, Download 
 } from "lucide-react";
 import axios from "axios";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,8 @@ import LanguageSwitcher from "../../components/LanguageSwitcher";
 import { translateText } from "../../utils/translateHelper";
 import PageHeader from "../../components/common/PageHeader";
 import LocationConfirmationModal from "../../components/common/LocationConfirmationModal";
+
+const ANDROID_APK_URL = import.meta.env.VITE_ANDROID_APK_URL || "https://expo.dev/accounts/vinay_18/projects/agrispine/builds/e4c3f023-ccb9-427b-ae73-7fae3e1ce8dc";
 
 const Profile = () => {
     const { t, i18n } = useTranslation();
@@ -350,6 +353,37 @@ const Profile = () => {
                         <button onClick={() => setActiveTab("analytics")} className={`px-4 py-3 text-xs font-bold border-b-2 whitespace-nowrap transition ${activeTab === 'analytics' ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{t('profile_extra.analytics_tab', 'Activity Analytics')}</button>
                         <button onClick={() => setActiveTab("privacy")} className={`px-4 py-3 text-xs font-bold border-b-2 whitespace-nowrap transition flex items-center gap-1.5 ${activeTab === 'privacy' ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400' : 'border-transparent text-slate-500 hover:text-slate-800'}`}><Shield className="w-3.5 h-3.5" /> {t('profile_extra.privacy_tab', 'Privacy')}</button>
                     </div>
+                </div>
+
+                {/* AgriSpine Android App Download Banner */}
+                <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-green-50 dark:from-emerald-950/40 dark:via-slate-900 dark:to-green-950/40 rounded-3xl p-5 border border-emerald-200/80 dark:border-emerald-800/50 mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+                    <div className="flex items-center gap-3.5">
+                        <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20 shrink-0">
+                            <Smartphone className="w-6 h-6" />
+                        </div>
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <h4 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">
+                                    {t('download_android_app', 'Download AgriSpine Android App')}
+                                </h4>
+                                <span className="text-[10px] font-bold bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-300/40">
+                                    {t('android_apk_badge', 'Android APK • v1.0')}
+                                </span>
+                            </div>
+                            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                                {t('get_mobile_app_desc', 'Use AgriSpine on your phone with voice assistant & offline-ready support')}
+                            </p>
+                        </div>
+                    </div>
+                    <a
+                        href={ANDROID_APK_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center justify-center gap-2 shrink-0 hover:scale-105 active:scale-95"
+                    >
+                        <Download className="w-4 h-4" />
+                        <span>{t('download_android_app', 'Download App')}</span>
+                    </a>
                 </div>
 
                 {/* Edit Form */}

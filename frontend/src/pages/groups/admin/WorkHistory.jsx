@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
-import { Plus, MapPin, IndianRupee, Download, List, TableProperties, CheckCircle2, X } from 'lucide-react';
+import { Plus, MapPin, IndianRupee, Download, FileSpreadsheet, List, TableProperties, CheckCircle2, X } from 'lucide-react';
 import Card from '../../../components/ui/Card';
 import RecordWorkModal from './RecordWorkModal';
 import WorkHistoryDetailsModal from '../components/WorkHistoryDetailsModal';
 import { exportToPDF, exportToExcel } from '../../../utils/ReportExport';
 
 const WorkHistory = ({ records, group, onUpdate }) => {
+    const { t } = useTranslation();
     const [viewMode, setViewMode] = useState('list'); // 'list' or 'table'
     const [selectedRecord, setSelectedRecord] = useState(null);
     const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
@@ -16,49 +18,57 @@ const WorkHistory = ({ records, group, onUpdate }) => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div className="flex items-center gap-4">
-                    <h3 className="text-xl font-bold text-slate-800 dark:text-white">Work History</h3>
-                    <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
+            <div className="flex flex-wrap justify-between items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                    <h3 className="text-xl font-bold text-slate-800 dark:text-white">{t('groups.work_history', 'Work History')}</h3>
+                    <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl border border-slate-200/60 dark:border-slate-700/60 shrink-0">
                         <button 
                             onClick={() => setViewMode('list')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
                                 viewMode === 'list' 
                                     ? 'bg-white dark:bg-slate-700 shadow-sm text-emerald-600 dark:text-emerald-400' 
                                     : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
                             }`}
-                            title="Switch to Card/List View"
+                            title={t('groups.card_view', 'Card View')}
                         >
-                            <List className="w-4 h-4" />
-                            <span>Card View</span>
+                            <List className="w-4 h-4 shrink-0" />
+                            <span>{t('groups.card_view', 'Card View')}</span>
                         </button>
                         <button 
                             onClick={() => setViewMode('table')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
                                 viewMode === 'table' 
                                     ? 'bg-white dark:bg-slate-700 shadow-sm text-emerald-600 dark:text-emerald-400' 
                                     : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
                             }`}
-                            title="Switch to Table View"
+                            title={t('groups.table_view', 'Table View')}
                         >
-                            <TableProperties className="w-4 h-4" />
-                            <span>Table View</span>
+                            <TableProperties className="w-4 h-4 shrink-0" />
+                            <span>{t('groups.table_view', 'Table View')}</span>
                         </button>
                     </div>
                 </div>
-                <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
                     <button
                         onClick={() => exportToPDF(displayRecords, group.name)}
-                        className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold rounded-xl flex items-center gap-2 transition-colors flex-1 sm:flex-none justify-center"
+                        disabled={!displayRecords || displayRecords.length === 0}
+                        className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-300 font-bold rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors flex-1 sm:flex-none justify-center text-sm"
                     >
-                        <Download className="w-5 h-5" /> PDF
+                        <Download className="w-4 h-4 shrink-0" /> {t('groups.export_pdf', 'PDF')}
+                    </button>
+                    <button
+                        onClick={() => exportToExcel(displayRecords, group.name)}
+                        disabled={!displayRecords || displayRecords.length === 0}
+                        className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-300 font-bold rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors flex-1 sm:flex-none justify-center text-sm"
+                    >
+                        <FileSpreadsheet className="w-4 h-4 shrink-0" /> {t('groups.export_excel', 'Excel')}
                     </button>
                     {group.status !== 'closed' && (
                         <button
                             onClick={() => setIsRecordModalOpen(true)}
-                            className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl flex items-center gap-2 transition-colors flex-1 sm:flex-none justify-center"
+                            className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors flex-1 sm:flex-none justify-center text-sm"
                         >
-                            <Plus className="w-5 h-5" /> Record Work
+                            <Plus className="w-4 h-4 shrink-0" /> {t('groups.record_work', 'Record Work')}
                         </button>
                     )}
                 </div>

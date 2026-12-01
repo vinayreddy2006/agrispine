@@ -20,6 +20,7 @@ import Button from '../../components/Button';
 import Input from '../../components/Input';
 import { CardSkeleton } from '../../components/LoadingSkeleton';
 import ErrorState from '../../components/ErrorState';
+import ContextualAIButton from '../../components/ContextualAIButton';
 import cropService from '../../services/cropService';
 import { useTranslation } from '../../hooks/useTranslation';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -326,6 +327,15 @@ const CropDetailsScreen = ({ route, navigation }) => {
           </TouchableOpacity>
         }
       />
+      <View style={{ paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <ContextualAIButton
+          compact
+          contextModule="crop"
+          contextId={crop._id}
+          contextLabel={crop.cropName}
+          suggestedPrompt={`Give care advice, pest alerts, and expense summary for my ${crop.cropName} (${crop.area} acres)`}
+        />
+      </View>
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
