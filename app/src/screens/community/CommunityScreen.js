@@ -31,6 +31,7 @@ import communityService from '../../services/communityService';
 import { useAuth } from '../../hooks/useAuth';
 import { useTranslation } from '../../hooks/useTranslation';
 import { formatRelativeTime } from '../../utils/formatters';
+import { resolveMediaUrl } from '../../utils/mediaUtils';
 
 const CATEGORY_ITEMS = [
   { key: 'All', labelKey: 'community_ui.cat_all', fallback: 'All' },
@@ -370,7 +371,8 @@ const CommunityScreen = ({ navigation }) => {
                 style={styles.mediaContainer}
               >
                 {mediaList.map((m, idx) => {
-                  const url = typeof m === 'string' ? m : m?.url;
+                  const rawUrl = typeof m === 'string' ? m : m?.url;
+                  const url = resolveMediaUrl(rawUrl);
                   if (!url) return null;
                   const isDoc =
                     (typeof m === 'object' &&
@@ -407,6 +409,7 @@ const CommunityScreen = ({ navigation }) => {
                         enablePreview
                         borderRadius={12}
                         fallbackType="generic"
+                        compactFallback
                       />
                     </View>
                   );

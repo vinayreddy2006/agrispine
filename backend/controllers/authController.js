@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import User from "../models/User.js";
 import CropCycle from "../models/CropCycle.js";
 import Post from "../models/Post.js";
@@ -237,20 +238,27 @@ export const searchUsers = async (req, res) => {
 export const getProfileAnalytics = async (req, res) => {
   try {
     const userId = req.user.id;
+    const crops = await CropCycle.find({ user: userId }).lean();
 
-    const crops = await CropCycle.find({ user: userId });
-    
-    const activeCrops = crops.filter(c => c.status === 'active').length;
-    const completedCrops = crops.filter(c => c.status === 'harvested' || c.status === 'sold').length;
-    
-    const expensesRecorded = crops.reduce((total, crop) => total + crop.expenses.length, 0);
-    const forumPosts = await Post.countDocuments({ user: userId });
+    const activeCrops = crops.filter(c => (c.status || 'active').toLowerCase() === 'active').length;
+    const completedCrops = crops.filter(c => ['harvested', 'sold'].includes((c.status || '').toLowerCase())).length;
+    const expensesRecorded = crops.reduce((sum, c) => sum + (Array.isArray(c.expenses) ? c.expenses.length : 0), 0);
+    const totalInvestment = crops.reduce(
+      (sum, c) => sum + (Array.isArray(c.expenses) ? c.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0) : 0),
+      0
+    );
+    const totalRevenue = crops.reduce((sum, c) => sum + (Number(c.revenue) || 0), 0);
+    const forumPosts = await Post.countDocuments({ $or: [{ user: userId }, { author: userId }] });
 
-    res.json({
+    return res.json({
+      success: true,
       activeCrops,
       completedCrops,
       expensesRecorded,
-      forumPosts
+      forumPosts,
+      totalInvestment,
+      totalSpent: totalInvestment,
+      totalRevenue
     });
   } catch (error) {
     console.error("Error fetching analytics:", error);

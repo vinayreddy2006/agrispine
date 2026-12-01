@@ -16,7 +16,7 @@ const Reports = () => {
             try {
                 const token = localStorage.getItem("token");
                 const { data } = await api.get("/crops/fetchall", { headers: { "auth-token": token } });
-                setCrops(data);
+                setCrops(Array.isArray(data) ? data : (data?.crops || []));
             } catch (err) {
                 console.error(err);
             } finally {
@@ -37,8 +37,9 @@ const Reports = () => {
     let totalRevenue = 0;
 
     const cropPerformance = crops.map(crop => {
-        const expenses = crop.expenses.reduce((sum, exp) => sum + exp.amount, 0);
-        const revenue = crop.revenue || 0;
+        const expenseList = Array.isArray(crop.expenses) ? crop.expenses : [];
+        const expenses = expenseList.reduce((sum, exp) => sum + (Number(exp.amount) || 0), 0);
+        const revenue = Number(crop.revenue) || 0;
         const profit = revenue - expenses;
 
         totalInvestment += expenses;

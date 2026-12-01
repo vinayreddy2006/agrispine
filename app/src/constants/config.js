@@ -75,6 +75,7 @@ export const API_ENDPOINTS = {
   CHAT_MESSAGES: (convId) => `/chat/messages/${convId}`,
   CHAT_CLEAR: (convId) => `/chat/clear/${convId}`,
   CHAT_DELETE_MSG: (id) => `/chat/delete/${id}`,
+  CHAT_DELETE_FOR_ME: '/chat/delete-for-me',
   CHAT_STAR_MSG: (id) => `/chat/star/${id}`,
   CHAT_REACT_MSG: (id) => `/chat/react/${id}`,
   CHAT_REACT_REMOVE_MSG: (id) => `/chat/react/remove/${id}`,

@@ -113,10 +113,13 @@ const CropDetailsScreen = ({ route, navigation }) => {
 
     try {
       setSavingExpense(true);
+      const trimmedDesc = expenseForm.title.trim();
       const payload = {
-        title: expenseForm.title.trim(),
+        type: expenseForm.category,
         category: expenseForm.category,
-        amount: parseFloat(expenseForm.amount),
+        description: trimmedDesc,
+        title: trimmedDesc,
+        amount: Number(expenseForm.amount),
         notes: expenseForm.notes.trim(),
         date: new Date().toISOString(),
       };
@@ -500,18 +503,30 @@ const CropDetailsScreen = ({ route, navigation }) => {
             )}
           </Card>
         ) : (
-          expenses.map((expense) => (
+          expenses.map((expense) => {
+            const resolvedCategory = expense.category || expense.type || 'General';
+            const categoryLabel = t(
+              `crops_ui.category_${resolvedCategory.toLowerCase()}`,
+              resolvedCategory
+            );
+            const descText = (expense.description || expense.title || '').trim();
+            const displayTitle = descText || categoryLabel;
+            const subtitleText = descText
+              ? `${categoryLabel} • ${formatDate(expense.date)}`
+              : formatDate(expense.date);
+
+            return (
             <Card key={expense._id} style={styles.expenseItem}>
               <View style={styles.expenseLeft}>
                 <View style={styles.expenseIconBox}>
                   <MaterialCommunityIcons name="cash-minus" size={20} color="#DC2626" />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.expenseTitle}>{expense.title}</Text>
-                  <Text style={styles.expenseCategory}>
-                    {t(`crops_ui.category_${expense.category?.toLowerCase()}`, expense.category || 'General')} • {formatDate(expense.date)}
-                  </Text>
-                  {expense.notes ? <Text style={styles.expenseNotes}>{expense.notes}</Text> : null}
+                  <Text style={styles.expenseTitle}>{displayTitle}</Text>
+                  <Text style={styles.expenseCategory}>{subtitleText}</Text>
+                  {expense.notes && expense.notes.trim() !== descText ? (
+                    <Text style={styles.expenseNotes}>{expense.notes}</Text>
+                  ) : null}
                 </View>
               </View>
 
@@ -527,7 +542,8 @@ const CropDetailsScreen = ({ route, navigation }) => {
                 )}
               </View>
             </Card>
-          ))
+            );
+          })
         )}
       </ScrollView>
 

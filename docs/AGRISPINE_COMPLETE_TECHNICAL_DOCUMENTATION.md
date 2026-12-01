@@ -1553,6 +1553,8 @@ Mounted at `/admin` in `backend/index.js`. Defined in `backend/routes/adminRoute
 ## 7. Feature-by-Feature Technical Deep Dive
 
 ### 7.1 Authentication, Security & Role Access
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Smallholder farmers, equipment providers, and produce buyers frequently share devices or operate on unstable rural networks without email addresses. Phone-number-based authentication with persistent 30-day JWT sessions eliminates email friction while enforcing strict role-based isolation between farmer records, rental fleets, and moderation queues.
 - **Implementation Files**:
   - Backend: `backend/controllers/authController.js`, `backend/routes/authRoutes.js`, `backend/middlewares/fetchUser.js`.
   - Frontend: `frontend/src/pages/auth/Login.jsx`, `frontend/src/pages/auth/Register.jsx`, `frontend/src/utils/api.js`.
@@ -1562,21 +1564,25 @@ Mounted at `/admin` in `backend/index.js`. Defined in `backend/routes/adminRoute
   2. Passwords are encrypted using `bcrypt.genSalt(10)` and `bcrypt.hash()`.
   3. Upon login, `bcrypt.compare()` verifies the candidate password against the database hash. A JSON Web Token is signed via `jwt.sign({ id: user._id, userType: user.userType }, JWT_SECRET, { expiresIn: '30d' })`.
   4. Web caches credentials in `localStorage` (`token`, `user`); Mobile caches them securely in `expo-secure-store` (`agrispine_auth_token`, `agrispine_user_data`).
-  5. Web Axios (`frontend/src/utils/api.js`) and Mobile Fetch (`app/src/services/api.js`) automatically inject the `auth-token` header onto outgoing requests and handle 401 token expiry gracefully.
+  5. Web Axios (`frontend/src/utils/api.js`) and Mobile Fetch (`app/src/services/api.js`) automatically inject the `auth-token` header onto outgoing requests and handle 401 token expiry gracefully (preserving active drafts and selected language).
   6. Backend middleware `fetchUser.js` intercepts private endpoints, executes `jwt.verify(token, JWT_SECRET)`, and sets `req.user = decodedToken`. If missing or invalid, it returns `401 Access Denied`.
 
-### 7.2 Farmer Profiles & Agricultural Land Management
+### 7.2 Farmer Profiles, Agricultural Land Management & Farm Analytics
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Farmers manage fragmented land plots with varying soil types and irrigation sources, and previously lacked a unified snapshot of their cultivation activity, expenses, and community participation. Confirming exact village/mandal coordinates also powers hyperlocal weather forecasts and nearby machinery discovery.
 - **Implementation Files**:
-  - Backend: `backend/controllers/authController.js` (`updateProfile`, `confirmLocation`, `getUser`, `getProfileAnalytics`).
+  - Backend: `backend/controllers/authController.js` (`updateProfile`, `confirmLocation`, `getUser`, `getProfileAnalytics`), `backend/routes/authRoutes.js`.
   - Frontend: `frontend/src/pages/core/Profile.jsx`, `frontend/src/pages/core/Dashboard.jsx`, `frontend/src/components/common/LocationConfirmationModal.jsx`.
-  - Mobile: `app/src/screens/profile/ProfileScreen.js`, `app/src/components/LocationConfirmationModal.js`.
+  - Mobile: `app/src/screens/profile/ProfileScreen.js`, `app/src/services/authService.js` (`getProfileAnalytics`), `app/src/components/LocationConfirmationModal.js`.
 - **Execution Mechanism**:
   1. Allows farmers to configure multi-plot land holdings (`landPlots`: `name`, `size`, `soilType`, `irrigationMethod`), `farmingStartYear`, `mainCrops`, and `farmingStyle` (`organic`, `conventional`, `mixed`).
   2. Farm Location Confirmation (`PUT /auth/confirm-location`) uses OpenStreetMap Nominatim autocomplete to store exact `village`, `mandal`, `district`, `state`, and `locationCoordinates` (`lat`, `lng`).
-  3. The `getProfileAnalytics` endpoint calculates live metrics: active crops count, completed crop cycles, total expenses logged, and forum contributions.
-  4. Profile includes safety controls: blocked users list with live unblock actions.
+  3. **Live Farm Analytics (`GET /auth/profile-analytics`)**: Queries `CropCycle.find({ user: req.user.id }).lean()` and `Post.countDocuments({ $or: [{ user: req.user.id }, { author: req.user.id }] })` to return `{ success: true, activeCrops, completedCrops, expensesRecorded, forumPosts, totalInvestment, totalSpent, totalRevenue }`. Both Web (`Profile.jsx` on mount and tab switch) and Mobile (`ProfileScreen.js` via `useFocusEffect` and pull-to-refresh) bind directly to these live metrics.
+  4. Profile includes safety controls: blocked users list with live unblock actions, plus an Android APK download card (`Profile.jsx`).
 
 ### 7.3 Crop Lifecycle & Financial Tracking
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Most smallholder farmers track input costs (seeds, fertilizers, pesticides, labor, machinery) mentally or in paper notebooks, making it impossible to know true per-acre profitability at harvest. Digital crop-cycle ledgers give farmers real-time cost visibility and profit-and-loss analytics.
 - **Implementation Files**:
   - Backend: `backend/models/CropCycle.js`, `backend/controllers/cropController.js`, `backend/routes/cropRoutes.js`.
   - Frontend: `frontend/src/pages/crops/AddCrop.jsx`, `CropDetails.jsx`, `MyCrops.jsx`, `frontend/src/pages/services/Reports.jsx`.
@@ -1589,9 +1595,12 @@ Mounted at `/admin` in `backend/index.js`. Defined in `backend/routes/adminRoute
      $$\text{Total Expenses} = \sum_{i=1}^{n} \text{expense}[i].\text{amount}$$
      $$\text{Net Profit} = \text{Revenue} - \text{Total Expenses}$$
      $$\text{Cost per Acre} = \frac{\text{Total Expenses}}{\text{Area}}$$
-  5. **Data Visualization (`Reports.jsx`)**: Aggregates all user crops via `GET /crops/fetchall`, computes total investment and revenue, maps expenses into category buckets, and renders interactive Recharts `BarChart` and `PieChart`.
+  5. **Data Visualization (`Reports.jsx`)**: Fetches all user crops via `GET /crops/fetchall` (safely handling array or `{ crops }` payloads), computes total investment and revenue, maps expenses into category buckets, and renders interactive Recharts `BarChart` and `PieChart`.
+  6. **Contextual AI**: `MyCrops` / `CropDetails` embed `ContextualAIButton` so farmers can log expenses or ask crop-specific advice with one tap.
 
 ### 7.4 Agricultural Equipment & Rental Machinery Engine
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Small farmers cannot afford to own tractors, harvesters, or agricultural drones, while machine owners suffer idle capacity between seasons. A localized equipment marketplace connects nearby farmers with transparent per-hour/per-acre task rates and verified peer reviews.
 - **Implementation Files**:
   - Backend: `backend/models/Machine.js`, `backend/controllers/machineController.js`, `backend/controllers/reviewController.js`.
   - Frontend: `frontend/src/pages/rent-machinery/RentMachineryWorkspace.jsx`, `AddMachine.jsx`, `ManageMachine.jsx`, `RentDetails.jsx`, `MyMachines.jsx`, `RentListing.jsx`.
@@ -1603,6 +1612,8 @@ Mounted at `/admin` in `backend/index.js`. Defined in `backend/routes/adminRoute
   4. Owners manage fleet availability and custom task services in `ManageMachine`.
 
 ### 7.5 Machinery Booking Lifecycle & Status Transitions
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Verbal phone bookings for farm machinery often lead to double-bookings, price disputes during peak sowing/harvest windows, and unverified service quality. Structured booking states and shared calendars prevent scheduling conflicts and enforce accountability.
 - **Implementation Files**:
   - Backend: `backend/models/Booking.js`, `backend/controllers/bookingController.js`.
   - Frontend: `frontend/src/pages/rent-machinery/MyBookings.jsx`, `RentDetails.jsx`, `components/BookingCalendar.jsx`, `components/ReviewModal.jsx`.
@@ -1617,95 +1628,92 @@ Mounted at `/admin` in `backend/index.js`. Defined in `backend/routes/adminRoute
   4. **Booking Calendar**: Both Web (`BookingCalendar.jsx`) and Mobile (`MachineryCalendarScreen.js`) render interactive monthly grids of booked dates (`GET /bookings/machine/:machineId`, renter bookings, and owner requests).
 
 ### 7.6 Real-Time Messenger, Village Groups, Reactions & Polls
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Village communities need a dedicated, low-friction communication channel for coordinating shared irrigation schedules, group labor, and local announcements—supporting voice notes for low-literacy users and polls for collective village decisions.
 - **Implementation Files**:
-  - Backend: `backend/index.js` (Socket.IO events), `backend/models/Conversation.js`, `Message.js`, `Poll.js`, `backend/controllers/chatController.js`, `pollController.js`.
-  - Frontend: `frontend/src/pages/messages/Messenger.jsx` and `components/*`.
+  - Backend: `backend/index.js` (Socket.IO events), `backend/models/Conversation.js`, `Message.js`, `Poll.js`, `backend/controllers/chatController.js`, `pollController.js`, `backend/utils/cloudinaryUpload.js`.
+  - Frontend: `frontend/src/pages/messages/Messenger.jsx`, `components/*`, `frontend/src/utils/mediaUtils.js`.
+  - Mobile: `app/src/screens/chat/ConversationsScreen.js`, `app/src/screens/chat/ChatScreen.js`, `app/src/utils/mediaUtils.js`.
 - **Execution Mechanism**:
   1. **Room Binding**: Upon opening a conversation, client emits `join_conversation` with `conversationId` and `userId`. Backend adds socket to room and executes `$addToSet: { readBy: userId }` on all unread messages.
-  2. **Real-Time Transmission**: Sending a message emits `send_message` with text, attachments (image/audio/file), and reply context. The server persists the `Message` document to MongoDB, updates `Conversation.latestMessage`, and broadcasts `receive_message` to the room.
-  3. **In-Chat Audio Notes**: User records voice clips in `MessageInput.jsx`; audio files are uploaded to `/chat/upload` and rendered as native HTML5 audio players in `MessageBubble.jsx`.
-  4. **Camera Modal (`CameraModal.jsx`)**: Streams raw webcam video using `navigator.mediaDevices.getUserMedia`, captures snapshots to canvas, converts to Blob, and uploads as image messages.
-  5. **Interactive Polls**:
-     - Users launch `CreatePollModal.jsx`, specifying question and options.
-     - Saved via `POST /poll/create`, linking `Message.poll`.
-     - In chat, `MessageBubble.jsx` renders live option bars with percentage vote distributions.
-     - Voting emits `vote_poll` over WebSockets; server toggles vote in `Poll.options[i].votes` and emits `poll_updated` to all participants.
-  6. **Reactions & Quoting**: Users react with emojis (saved in `Message.reactions`). Replies quote previous messages (`replyTo`, `replyText`).
-  7. **Message Pinning & Star Management**: Pinned messages update `Conversation.pinnedMessage` and stick to the chat header. Starred messages persist during chat clearing.
-  8. **Deletion Policies**:
-     - *Soft Delete for Everyone*: Sets `isDeleted: true`, replaces text with "This message was deleted", removes reactions.
-     - *Delete for Me*: Adds user ID to `Message.deletedBy`; excluded from future queries for that user.
+  2. **Real-Time Transmission & Cloud Media**: Sending a message emits `send_message` with text, attachments (image/audio/file), and reply context. Uploaded chat files (`/chat/upload`) and group icons (`/chat/conversations/:id/icon`) persist to **Cloudinary** via `uploadToCloudinary` (with HTTPS local `/uploads/` fallback), and `resolveMediaUrl` normalizes legacy paths on both Web and Mobile.
+  3. **In-Chat Audio Notes & Camera**: Users record voice clips (`MessageInput.jsx` on Web; `expo-audio` on Mobile) or capture photos (`CameraModal.jsx` / `expo-image-picker`).
+  4. **Interactive Polls**: `CreatePollModal.jsx` / `ChatScreen.js` create polls via `POST /poll/create`, linking `Message.poll`. Voting emits `vote_poll` over WebSockets and broadcasts `poll_updated` in real time.
+  5. **Rich Interactions (Web & Mobile Parity)**:
+     - **Reactions & Inspector**: Emoji reactions (`PUT /chat/react/:id`) highlight the user's active emoji; tapping a reaction pill opens a Reaction Inspector sheet/popover showing `"You • Tap to remove"` (`PUT /chat/react/remove/:id`).
+     - **Swipe Gestures & Auto-Focus Reply**: Swiping left triggers Reply and auto-focuses the text input (`inputRef.current?.focus()`); swiping right opens the Forward conversation picker modal.
+     - **Multi-Select & Soft-Deleted Stub Removal**: Long-pressing any message (including `"This message was deleted"` stubs) enables **"Select Message"**, **Copy** (`expo-clipboard` / `navigator.clipboard`), **Forward**, and **Delete for Me** (`PUT /chat/delete-for-me`).
+     - **Pinned Messages & Scroll-to-Bottom**: Tapping a pinned banner or quoted reply scrolls to the referenced message and flashes a full-width horizontal emerald row highlight.
 
-### 7.7 Labor Work Groups, Daily Wage Calculations & Settlement Engine
+### 7.7 Srama Shakthi Labor Work Groups, Wage Calculations & Settlement Engine
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Rural agricultural labor groups (*Srama Shakthi Sanghas*) perform collective sowing, weeding, and harvesting across multiple farms. Tracking daily attendance—especially for workers without smartphones—and calculating fair piece-rate/per-acre wage splits and partial settlements manually causes frequent disputes.
 - **Implementation Files**:
   - Backend: `backend/models/WorkGroup.js`, `WorkRecord.js`, `Settlement.js`, `backend/services/groupService.js`, `backend/controllers/groupController.js`.
-  - Frontend: `frontend/src/pages/groups/*` (Dual-mode Admin/Member dashboards).
+  - Frontend: `frontend/src/pages/groups/*` (`GroupDashboard.jsx`, `GroupDetails.jsx`, `admin/AdminDashboard.jsx`, `admin/WorkHistory.jsx`, `member/MyHistory.jsx`, `utils/reportExport.js`).
+  - Mobile: `app/src/screens/groups/GroupsListScreen.js`, `GroupDetailsScreen.js`, `app/src/utils/reportExport.js`.
 - **Execution Mechanism**:
-  1. **Group Creation & Member Registry**:
-     - Group creator becomes `role: 'owner'` and primary admin.
-     - Members can be registered online users (matched via phone number) or **offline proxy members** (`isOffline: true`) for rural workers without smartphones.
-  2. **Dual-Mode UI Architecture**:
-     - Owners and admins see a toggle in `GroupDetails.jsx` switching between **Admin View** and **Member View**.
-     - Regular members only see the **Member View**.
-  3. **Daily Farm Work Recording (`RecordWorkModal.jsx`)**:
-     - Admin selects date, landowner name, crop, activity type (e.g. Cotton Picking, Paddy Sowing), acreage, rate per acre, and extra charges.
-     - Admin marks attendance via an interactive checklist of group member subdocuments.
-     - **Exact Wage Formula Implemented in `groupService.js`**:
+  1. **Group Creation & Offline Proxy Registry**: Group creator becomes `role: 'owner'`. Members can be registered online users (matched via phone) or **offline proxy members** (`isOffline: true`) for workers without smartphones.
+  2. **Dual-Mode UI & Redesigned Admin Top Bar**: Owners/admins switch between **Admin View** and **Member View**, with a unified pill/tab navigation bar (`Overview`, `Work History`, `Members & Matrix`, `Settlements`, `Analytics`) across Web and Mobile.
+  3. **Daily Farm Work Recording (`RecordWorkModal`)**:
+     - Admin logs date, landowner, crop, activity type, acreage, rate per acre, extra charges, and attendance checklist.
+     - **Exact Wage Formula (`groupService.js`)**:
        $$\text{Total Amount} = (\text{acres} \times \text{ratePerAcre}) + \text{additionalCharges}$$
        $$\text{Wage Per Person} = \frac{\text{Total Amount}}{\text{attendance.length}}$$
-     - Submitting creates a `WorkRecord` with `paymentStatus: 'PENDING'` and broadcasts a `WORK_RECORDED` in-app notification to all members.
-  4. **Internal Farm Work Owed Tracking**:
-     - If work was performed on a member's own farm (`isInternalFarm: true`), that member is marked as owing the collective `totalAmount`.
-  5. **Settlement & Payout Engine (`SettlementManagement.jsx`)**:
-     - Supports three settlement types: `GROUP_WIDE` (all members settled), `SELECTED_MEMBERS` (individual worker payouts), and `NET_SETTLEMENT`.
-     - Admin selects work records and enters member distribution amounts.
-     - `processSettlementService` loops over included work records, appends settled worker IDs to `record.settledMembers`, and updates status:
-       - If `settledMembers.length === 0`: `paymentStatus = 'PENDING'`
-       - If `settledMembers.length < attendance.length`: `paymentStatus = 'PARTIAL'`
-       - If `settledMembers.length >= attendance.length`: `paymentStatus = 'SETTLED'`
-     - Generates a `Settlement` record with payment mode (`CASH`, `UPI`, `BANK_TRANSFER`) and broadcasts `SETTLEMENT` notification.
-  6. **Report Generation & Export (`ReportExport.js`)**:
-     - Generates formatted PDF reports via `jsPDF` and `jspdf-autotable`.
-     - Exports structured spreadsheets via `xlsx` (`XLSX.utils.json_to_sheet`).
+     - Creates a `WorkRecord` (`paymentStatus: 'PENDING'`) and dispatches a `WORK_RECORDED` notification.
+  4. **Card vs. Table View & Member Attendance Matrix**: Both Web (`WorkHistory.jsx`, `MyHistory.jsx`) and Mobile (`GroupDetailsScreen.js`) provide a **Card vs. Table** toggle for work logs and a cross-tabulated **Member Attendance & Earnings Matrix**.
+  5. **Settlement & Payout Engine**: Supports `GROUP_WIDE`, `SELECTED_MEMBERS`, and `NET_SETTLEMENT` across `CASH`, `UPI`, and `BANK_TRANSFER`, updating `paymentStatus` (`PENDING` / `PARTIAL` / `SETTLED`).
+  6. **PDF & Excel/CSV Report Downloads**:
+     - **Web**: Generates formatted PDFs via `jsPDF` + `jspdf-autotable` and spreadsheets via `xlsx`.
+     - **Mobile**: Generates styled HTML-to-PDF reports via `expo-print` + `expo-sharing`, and CSV/Excel exports via `expo-file-system`.
 
 ### 7.8 Buyer-Seller Marketplace (Direct Farm-to-Buyer)
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Middlemen (*dalals*) erode farmer margins at farm gates. Direct crop listings allow wholesale buyers to discover harvest-ready produce with transparent asking prices and contact farmers directly.
 - **Implementation Files**:
   - Backend: `backend/models/CropCycle.js` (`isListed`, `expectedPrice`, `quantityAvailable`), `backend/controllers/cropController.js`.
   - Frontend: `frontend/src/pages/market/BuyerMarket.jsx`, `frontend/src/pages/crops/CropDetails.jsx`.
+  - Mobile: `app/src/screens/market/BuyerMarketScreen.js`, `app/src/screens/crops/CropDetailsScreen.js`.
 - **Execution Mechanism**:
-  1. Farmer toggles "List on Market" in `CropDetails.jsx`, setting available quantity (quintals), minimum asking price, and quality description.
-  2. Wholesale buyers access `BuyerMarket.jsx` which calls `GET /crops/market/listings` (public endpoint).
-  3. Listings populate seller name, village, district, and contact telephone number.
-  4. Buyers can search by crop name or filter by district to source produce directly from farm gates.
+  1. Farmer toggles "List on Market" in `CropDetails`, setting available quantity (quintals), `expectedPrice`, and description.
+  2. Buyers browse `GET /crops/market/listings` (public endpoint) with seller name, village, district, and phone contact, plus district/crop filtering.
 
-### 7.9 Mandi Rates & Market Price Discovery
+### 7.9 APMC Mandi Rates & Market Price Discovery
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Information asymmetry about daily APMC mandi prices forces farmers to sell below market value. Live mandi bulletins give farmers bargaining power before transporting produce.
 - **Implementation Files**:
   - Backend: `backend/models/MandiRate.js`, `backend/controllers/adminController.js`.
   - Frontend: `frontend/src/pages/market/MarketPrices.jsx`, `admin/src/pages/admin/AdminMandiRates.jsx`.
+  - Mobile: `app/src/screens/market/MandiRatesScreen.js`.
 - **Execution Mechanism**:
-  1. Mandi prices are published by SuperAdmins through `AdminMandiRates.jsx`.
-  2. Farmers access `MarketPrices.jsx` which displays commodities, markets (e.g. Warangal, Nizamabad, Guntur), min/max prices, modal price, and trend indicators (`up`, `down`, `stable`).
-  3. Includes district filtering and live search.
+  1. Mandi prices are published by SuperAdmins (`AdminMandiRates.jsx`) and seeded via `POST /admin/seed`.
+  2. Web and Mobile display commodities, markets, min/max/modal prices, and trend indicators (`up`, `down`, `stable`) with district/mandi filtering and Contextual AI price comparison triggers.
 
 ### 7.10 Government Schemes Directory
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Farmers miss out on subsidies (PM-Kisan, Rythu Bandhu, PMFBY, tractor subsidies) due to scattered portals and complex eligibility rules. A localized directory surfaces benefits, deadlines, and direct apply links in Telugu, Hindi, and English.
 - **Implementation Files**:
   - Backend: `backend/models/Scheme.js`, `backend/controllers/adminController.js`.
   - Frontend: `frontend/src/pages/services/Schemes.jsx`, `admin/src/pages/admin/AdminSchemes.jsx`.
+  - Mobile: `app/src/screens/schemes/SchemesScreen.js`.
 - **Execution Mechanism**:
-  1. Curated database of central and state government agricultural subsidies (PM-Kisan, Rythu Bandhu, PMFBY Insurance, Tractor Subsidies).
-  2. Displays disbursement amounts, eligibility requirements, application periods, and direct outbound links to government application portals.
+  1. Curated central and state schemes managed by SuperAdmin, displaying benefit amounts, eligibility criteria, application periods, and outbound portal links, paired with Contextual AI eligibility Q&A.
 
 ### 7.11 Community Forum & Knowledge Exchange
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Peer-to-peer agronomic advice from neighboring farmers in the same district is often more actionable than generic articles. A moderated, media-rich community forum enables farmers to share pest outbreaks, crop photos, and solutions.
 - **Implementation Files**:
-  - Backend: `backend/models/Post.js`, `Report.js`, `backend/controllers/postController.js`.
-  - Frontend: `frontend/src/pages/community/Community.jsx`, `components/{CreatePostModal,MediaCarousel,MediaLightbox,NewPostForm,PostCard,ReportPostModal,SinglePostModal}.jsx`.
-  - Mobile: `app/src/screens/community/CommunityScreen.js`, `CreatePostScreen.js`, `PostDetailsScreen.js`.
+  - Backend: `backend/models/Post.js`, `Report.js`, `backend/controllers/postController.js`, `backend/utils/cloudinaryUpload.js`.
+  - Frontend: `frontend/src/pages/community/Community.jsx`, `components/{CreatePostModal,MediaCarousel,MediaLightbox,NewPostForm,PostCard,ReportPostModal,SinglePostModal}.jsx`, `frontend/src/utils/mediaUtils.js`.
+  - Mobile: `app/src/screens/community/CommunityScreen.js`, `CreatePostScreen.js`, `PostDetailsScreen.js`, `app/src/components/AppImage.js`.
 - **Execution Mechanism**:
-  1. Farmers create posts with optional title, content, postType (`general`, `question`, `experience`, `update`), category, tags, and up to 10 media attachments (`POST /community/upload` -> `POST /community/add`).
-  2. Posts support likes (`PUT /community/like/:id`), structured comments (`POST /community/comment/:id`), nested replies (`POST /community/reply/:id/:commentId`), comment/reply likes, author editing/deletion, and moderation reporting (`POST /community/report/:id`).
-  3. Filtering supports 9 aligned categories, keyword search, and All Forum vs My Posts tabs.
+  1. Farmers create posts with optional title, content, `postType` (`general`, `question`, `experience`, `update`), category, tags, and up to 10 media attachments (`POST /community/upload` -> Cloudinary `secure_url` -> `POST /community/add`).
+  2. Posts support likes (`PUT /community/like/:id`), structured comments, nested replies, comment/reply likes, author editing/deletion, and moderation reporting (`POST /community/report/:id`).
+  3. On Mobile, `AppImage` with `compactFallback` collapses any missing legacy `/uploads/` image to a compact `"Image unavailable"` badge instead of an empty placeholder box.
 
-### 7.12 Agricultural Weather & Micro-Forecasts
+### 7.12 Agricultural Weather, Micro-Forecasts & Multilingual Field Advisories
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Generic city weather apps do not tell a farmer whether wind speed or rain risk makes pesticide spraying unsafe today—and English-only advisories exclude regional-language farmers. Hyperlocal village forecasts paired with localized *Spraying*, *Irrigation*, *Harvesting*, and *Field Work* guidance prevent wasted chemical inputs and weather-damaged harvests.
 - **Implementation Files**:
   - Backend: `backend/services/recommendationService.js`, `backend/controllers/aiController.js` (`POST /api/ai/weather-recommendations`).
   - Frontend: `frontend/src/pages/core/Weather.jsx`, `frontend/src/pages/core/Dashboard.jsx`.
@@ -1713,47 +1721,49 @@ Mounted at `/admin` in `backend/index.js`. Defined in `backend/routes/adminRoute
   - AI: `ai/core/agents/weather_agent.py`.
 - **Execution Mechanism**:
   1. Prioritizes confirmed village coordinates (`user.locationCoordinates`), falling back to Nominatim geocoding (`resolveLocationCoordinates`) and district/Hyderabad defaults.
-  2. Queries OpenWeatherMap 2.5 Current Weather and 5-Day / 3-Hour Forecast APIs.
-  3. Computes Dew Point (Magnus-Tetens formula) and 16-point Wind Compass direction, and displays 24–48h hourly timelines with Recharts visualizations on Web.
-  4. Fetches agrometeorological field operations advisories (`Spraying`, `Irrigation`, `Harvesting`, `Field Work`) with Favorable / Caution / Unfavorable statuses via `/api/ai/weather-recommendations`.
+  2. Queries OpenWeatherMap 2.5 Current Weather and 5-Day / 3-Hour Forecast APIs, computing Dew Point (Magnus-Tetens) and 16-point Wind Compass direction, with 24–48h Recharts timelines on Web.
+  3. **Multilingual Field Operation Advisories**: `POST /api/ai/weather-recommendations` accepts `language` (`en`, `te`, `hi`). `recommendationService.js` evaluates temperature, humidity, wind speed, and rain probability and generates localized operation titles (`Spraying`, `Irrigation`, `Harvesting`, `Field Work`), status badges (`Favorable`, `Caution`, `Unfavorable`), detailed reasoning, and summary text in English, Telugu, or Hindi.
 
 ### 7.13 Plant Doctor Disease Diagnosis (Demo / Mocked AI)
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Early visual identification of leaf blights and fungal infections saves entire harvests before outbreaks spread.
 - **Implementation Files**:
   - Frontend: `frontend/src/pages/services/PlantDoctor.jsx` *(Web SPA only)*.
 - **Execution Status**: **Mocked / AI Demo Simulation**.
 - **Execution Mechanism**:
-  1. Farmer uploads a leaf photo or takes a picture.
-  2. The frontend uploads the image to Cloudinary CDN (`https://api.cloudinary.com/v1_1/dv2ex5war/image/upload`, preset: `agrispine_upload`).
-  3. After a 2500ms delay simulating model inference, the component randomly selects a disease diagnosis from an in-memory client array (`Early Blight`, `Leaf Spot`, `Powdery Mildew`, `Healthy Plant`).
-  4. Displays severity badge, confidence percentage, and recommended treatment.
+  1. Farmer uploads a leaf photo or takes a picture; frontend uploads to Cloudinary (`https://api.cloudinary.com/v1_1/dv2ex5war/image/upload`, preset: `agrispine_upload`).
+  2. After a 2500ms simulated inference delay, selects a diagnosis from a client array (`Early Blight`, `Leaf Spot`, `Powdery Mildew`, `Healthy Plant`) with severity, confidence, and recommended treatment.
 
 ### 7.14 Localization (i18n) & Dynamic Language Switching
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Language barriers are the #1 reason agricultural software fails rural adoption. Full English, Telugu, and Hindi parity across every label, error message, AI confirmation card, and voice dialect ensures farmers can operate the entire platform in their mother tongue.
 - **Implementation Files**:
   - Web: `frontend/src/i18n.js`, `frontend/src/components/LanguageSwitcher.jsx`, `frontend/public/locales/{en,te,hi}/translation.json`.
   - Mobile: `app/src/context/I18nContext.js`, `app/src/hooks/useTranslation.js`, `app/src/components/LanguageSelectorModal.js`, `app/src/i18n/translations/{en,te,hi}.json`.
   - Automation: `scripts/i18n-tool.js`, `scripts/inject_screen_translations.js`.
 - **Execution Mechanism**:
-  1. Supported Languages: English (`en`), Telugu (`te`), Hindi (`hi`).
-  2. Web loads translations via `i18next-http-backend` (`/locales/{{lng}}/translation.json`) and persists preference in `localStorage` (`i18nextLng`); `LanguageSwitcher.jsx` reloads to apply cleanly across components.
-  3. Mobile bundles JSON dictionaries via `I18nContext.js`, persists preference in `expo-secure-store` (`agrispine_selected_language`), and re-renders immediately without app restart.
-  4. Language code is forwarded to GramSathi AI (`language: 'te' | 'hi' | 'en'`) and STT/TTS engines.
+  1. Web loads translations via `i18next-http-backend` and persists preference in `localStorage` (`i18nextLng`).
+  2. Mobile bundles JSON dictionaries via `I18nContext.js`, persists preference in `expo-secure-store` (`agrispine_selected_language`), and re-renders immediately without app restart.
+  3. Active language code (`en`, `te`, `hi`) is forwarded to GramSathi AI, weather advisories, and STT/TTS engines.
 
 ### 7.15 Theme Management (Light / Dark Mode)
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  High-contrast Light Mode improves outdoor readability under bright sunlight in fields, while Dark Mode reduces eye strain and battery usage during evening planning.
 - **Implementation Files**:
   - Frontend: `frontend/src/contexts/ThemeContext.jsx`, `frontend/src/components/ThemeToggle.jsx`.
   - Admin: `admin/src/components/ThemeToggle.jsx`.
 - **Execution Mechanism**:
-  1. `ThemeContext` checks `localStorage.getItem('theme')` or system preference (`prefers-color-scheme: dark`).
-  2. Toggles the `dark` class on `document.documentElement` (`<html>` element).
-  3. Persists user preference across browser sessions.
+  1. `ThemeContext` checks `localStorage.getItem('theme')` or `prefers-color-scheme: dark`, toggles `.dark` on `<html>`, and persists preference.
 
 ### 7.16 SuperAdmin Dashboard & Platform Moderation
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Centralized administration keeps mandi prices accurate, government schemes up to date, and community discussions free from spam or misinformation.
 - **Implementation Files**:
   - Admin Portal: `admin/src/App.jsx`, `admin/src/pages/admin/*`.
   - Backend: `backend/controllers/adminController.js`, `backend/routes/adminRoutes.js`.
 - **Execution Mechanism**:
   1. SuperAdmin authenticates at `/login` on port 5174, storing token under `admin-token`.
-  2. Full CRUD operations over `Scheme` and `MandiRate` collections.
+  2. Full CRUD operations over `Scheme` and `MandiRate` collections, plus `POST /admin/seed`.
   3. **Community Moderation (`AdminModeration.jsx`)**: Active moderation queue calling `/admin/reports`, `/admin/reports/:id/status`, and `/admin/reports/:id/action` to dismiss reports or permanently remove offending posts.
   4. Pages for User Management, Groups, Polls, Announcements, and Events remain UI placeholders ("coming soon").
 
@@ -1761,17 +1771,19 @@ Mounted at `/admin` in `backend/index.js`. Defined in `backend/routes/adminRoute
 
 ## 8. GramSathi AI Multi-Agent Architecture
 
-### 8.1 Agent System Philosophy & Human-in-the-Loop Router
+### 8.1 Why We Built GramSathi AI & Human-in-the-Loop Philosophy
 
-GramSathi AI is a natural-language multi-agent microservice combining intent classification, slot-filling, and **Human-in-the-Loop (HITL) Confirmation** before executing any data-modifying operation:
+- **Why We Added This Feature (Problem Solved & Rural Impact)**:
+  Smallholder farmers often face digital literacy barriers, nested multi-screen forms, and language friction when logging crop expenses, booking tractors, checking mandi rates, or recording group labor attendance. **GramSathi AI** lets farmers speak or type naturally in Telugu, Hindi, or English to perform real platform tasks—while a mandatory **Human-in-the-Loop (HITL) Confirmation Gate** ensures speech-recognition errors or ambiguous voice commands never accidentally mutate crops, financial expenses, bookings, or group wages.
 
-1. The user's input prompt, rolling `conversation_summary`, active `pending_action`, recent message `history` (up to 15 messages), `user_context`, and `current_page_context` are bundled into the system prompt (`ai/prompts/system_prompts.py`).
-2. An LLM engine classifies the intent and extracts structured parameters in JSON (`IntentClassification`).
-3. **Read-Only / Conversational Intents** (`GREETING`, `GENERAL_CONVERSATION`, `CHAT`, `NAVIGATE`, `WEATHER_GET`, `MACHINERY_SEARCH`, `CROP_OPEN`, etc.) respond or execute immediately.
-4. **Data-Modifying Intents** (`CROP_ADD`, `CROP_ADD_EXPENSE`, `CROP_SELL`, `MACHINERY_BOOK`, etc.) enter the `action_validator.py` gate:
-   - Missing mandatory parameters produce `pending_action.status = "needs_info"` and a localized clarification question, preserving extracted slots across subsequent turns.
-   - Complete parameters produce `pending_action.status = "pending_confirmation"`, `requires_confirmation = True`, and a structured `CONFIRMATION_REQUIRED` card payload.
-5. **Execution Only After Confirmation**: The backend executes the mapped `TASK_REGISTRY` worker only when the farmer confirms via the UI button (`POST /api/ai/actions/confirm` -> FastAPI `POST /api/ai/action/execute`) or via explicit conversational confirmation (`CONFIRM_ACTION`).
+- **End-to-End Orchestration Flow**:
+  1. User input, rolling `conversation_summary`, active `pending_action`, recent message `history` (up to 15 messages), `user_context` (including profile, crops, and active `workGroups` summary), and `current_page_context` are bundled into the system prompt (`ai/prompts/system_prompts.py`).
+  2. An LLM engine classifies the intent and extracts structured parameters in JSON (`IntentClassification`).
+  3. **Read-Only / Conversational Intents** (`GREETING`, `GENERAL_CONVERSATION`, `CHAT`, `NAVIGATE`, `WEATHER_GET`, `MACHINERY_SEARCH`, `MACHINERY_MY_BOOKINGS`, `MARKET_MANDI_RATES`, `SCHEMES_LIST`, `CROP_OPEN`, etc.) respond or execute immediately.
+  4. **Data-Modifying Intents** (`CROP_ADD`, `CROP_ADD_EXPENSE`, `CROP_SELL`, `MACHINERY_BOOK`, `GROUP_CREATE`, `GROUP_ADD_MEMBER`, `GROUP_RECORD_WORK`, `GROUP_MARK_ATTENDANCE`, `GROUP_SETTLEMENT`, etc.) enter the `action_validator.py` gate:
+     - Missing mandatory parameters produce `pending_action.status = "needs_info"` and a localized clarification question, preserving extracted slots across subsequent turns.
+     - Complete parameters produce `pending_action.status = "pending_confirmation"`, `requires_confirmation = True`, and a structured `CONFIRMATION_REQUIRED` card payload.
+  5. **Execution Only After Confirmation**: The backend executes the mapped `TASK_REGISTRY` worker only when the farmer confirms via the UI button (`POST /api/ai/actions/confirm` -> FastAPI `POST /api/ai/action/execute`) or via explicit conversational confirmation (`CONFIRM_ACTION`), or cancels via `POST /api/ai/actions/cancel`.
 
 ### 8.2 Multi-Provider LLM Engines & Fallback Models
 
@@ -1798,19 +1810,19 @@ Implemented in `ai/core/engines/` (`groq.py`, `huggingface.py`, `gemini.py`, `ba
 
 ### 8.3 Prompt Engineering & Context Memory Injection
 
-Implemented in `ai/prompts/system_prompts.py` (`build_system_prompt`).
+Implemented in `ai/prompts/system_prompts.py` (`build_system_prompt`) and `backend/services/aiService.js` (`getUserContext`):
 
 Variables dynamically injected into each LLM invocation:
-1. `registry_keys`: `GREETING`, `GENERAL_CONVERSATION`, `CHAT`, 28 registered task intents, plus HITL control intents (`CONFIRM_ACTION`, `CANCEL_ACTION`, `UPDATE_ACTION_PARAMS`).
-2. `user_context`: User profile JSON fetched from MongoDB (name, village, district, land plots, farming style, crop/machine counts).
-3. `page_context`: Current frontend/mobile route (e.g., `{ "path": "/crop/67b..." }` or `{ "path": "/mobile/ai-chat" }`).
-4. `conversation_summary` & `context_facts`: Persistent summary and entity facts stored on `AIChat`.
+1. `registry_keys`: `GREETING`, `GENERAL_CONVERSATION`, `CHAT`, **31 registered task intents**, plus HITL control intents (`CONFIRM_ACTION`, `CANCEL_ACTION`, `UPDATE_ACTION_PARAMS`).
+2. `user_context`: User profile JSON fetched from MongoDB (name, village, district, land plots, farming style, crop/machine counts, and active `workGroups` summary).
+3. `page_context`: Current frontend/mobile route and entity metadata (e.g., `{ "path": "/crop/67b...", "module": "crops", "entityId": "67b...", "entityName": "Cotton" }`).
+4. `conversation_summary` & `context_facts`: Persistent summary and entity facts stored on `AIChat` alongside the last 15 messages.
 5. `pending_action`: Active unconfirmed action JSON instructing the model to recognize confirmations, cancellations, edits, or slot-filling answers across turns.
 6. `language`: Target output language (`en` -> English, `te` -> Telugu, `hi` -> Hindi).
 
 ### 8.4 Task Registry, Action Validation & Specialized Agent Workers
 
-Implemented in `ai/core/task_registry.py` (28 registered task keys) and guarded by `ai/core/action_validator.py`:
+Implemented in `ai/core/task_registry.py` (**31 registered task keys**) and guarded by `ai/core/action_validator.py`:
 
 ```python
 TASK_REGISTRY = {
@@ -1830,6 +1842,7 @@ TASK_REGISTRY = {
     "MACHINERY_OPEN": execute_open_machinery,
     "MACHINERY_BOOK": execute_book_machinery,
     "MACHINERY_CANCEL_BOOKING": execute_cancel_booking,
+    "MACHINERY_MY_BOOKINGS": execute_my_bookings,
     
     # Messenger Operations
     "MESSENGER_SEND": execute_messenger_send,
@@ -1842,15 +1855,17 @@ TASK_REGISTRY = {
     "POLL_CREATE": execute_create_poll,
     "POLL_VOTE": execute_vote_poll,
     
-    # Market Operations
+    # Market & Schemes Operations
     "MARKET_TOGGLE_LISTING": execute_market_toggle_listing,
     "MARKET_VIEW_LISTINGS": execute_market_view_listings,
+    "MARKET_MANDI_RATES": execute_get_mandi_rates,
+    "SCHEMES_LIST": execute_get_schemes,
     
-    # Weather & Navigation
+    # Weather & General Navigation
     "WEATHER_GET": execute_get_weather,
     "NAVIGATE": execute_navigate,
     
-    # Labor Work Groups
+    # Work Group Operations (Live /api/groups Integration)
     "GROUP_CREATE": execute_group_create,
     "GROUP_ADD_MEMBER": execute_group_add_member,
     "GROUP_RECORD_WORK": execute_group_record_work,
@@ -1862,33 +1877,38 @@ TASK_REGISTRY = {
 
 ### 8.5 Context Resolution & Smart Fuzzy Matching
 
-Implemented in `ai/core/smart_matcher.py` and `ai/core/context_resolver.py`.
+Implemented in `ai/core/smart_matcher.py` and `ai/core/context_resolver.py`:
 
-Farmers rarely provide exact MongoDB ObjectIds. Instead, they say *"Add expense to Maize"* or *"Message Ramesh"*.
+Farmers rarely provide exact MongoDB ObjectIds. Instead, they say *"Add expense to Maize"*, *"Book John's Tractor"*, or *"Mark attendance for all in Rampur Group"*.
 
-The **Smart Matcher** implements fuzzy string matching using Python's `difflib.SequenceMatcher`:
-1. Normalizes strings: converts to lowercase, strips punctuation, normalizes whitespace.
-2. Computes similarity ratio against candidate entities retrieved from the backend.
-3. Sets a **90% confidence threshold** (`threshold = 0.90`).
-4. **Disambiguation**: If multiple matches score above the threshold within a 0.05 margin, the matcher returns `multiple: True`, prompting the agent to ask the user: *"I found multiple crops matching 'Cotton': Cotton Plot A, Cotton Plot B. Which one did you mean?"*
+1. **Smart Matcher (`smart_matcher.py`)**: Uses Python's `difflib.SequenceMatcher` with lowercasing/punctuation normalization and a **90% confidence threshold** (`threshold = 0.90`). If multiple matches score within 0.05, it returns `multiple: True` for disambiguation.
+2. **Domain Resolvers (`context_resolver.py`)**:
+   - `resolve_crop`: Resolves crop names via `GET /crops/fetchall`.
+   - `resolve_machinery`: Resolves machine names via `GET /machines/fetchall`.
+   - `resolve_conversation`: Resolves farmer/group chat targets via `GET /chat/conversations` and `GET /auth/search-users`.
+   - `resolve_group`: Extracts active group ID from `page_context` URL (e.g., `/groups/:id`), auto-selects when the user belongs to a single group, or fuzzy-matches against `GET /api/groups`.
+   - `resolve_group_members`: Resolves member name lists to member IDs—supporting universal keywords (`"all"`, `"అందరూ"`, `"सभी"`) to select all group members at once.
 
-### 8.6 Reverse Route Registry & UI Action Dispatch
+### 8.6 Reverse Route Registry, UI Action Dispatch & Contextual Quick-Triggers
 
-Implemented in `ai/core/route_registry.py`.
+1. **Reverse Route Registry (`ai/core/route_registry.py`)**:
+   - **Confirmation Required**: `{ "type": "CONFIRMATION_REQUIRED", "pending_action": { ... } }` renders interactive `[Confirm]`, `[Edit]`, `[Cancel]` cards in `GramSathiFullScreen.jsx` (Web) and `GramSathiScreen.js` (Mobile).
+   - **Navigation / Refresh**: `{ "intent": "NAVIGATE", "path": "/crop/67b..." }` or `{ "intent": "REFRESH_UI" }` triggers client navigation or UI refresh.
+2. **Contextual "Ask GramSathi AI" Triggers (`ContextualAIButton`)**:
+   - Embedded across WorkGroups, Crops, Rent Machinery, Mandi Rates, Government Schemes, Community Forum, Village Messenger, and Weather on both Web (`frontend/src/components/common/ContextualAIButton.jsx`) and Mobile (`app/src/components/ContextualAIButton.js`).
+   - Passes `initialPrompt`, `autoStartVoice`, and `passedPageContext` (`module`, `path`, `entityId`, `entityName`) directly into GramSathi AI so the agent immediately knows which crop, machine, or workgroup the farmer is viewing.
 
-When an operation completes or requires confirmation, FastAPI returns an `action` payload:
-- **Confirmation Required**: `{ "type": "CONFIRMATION_REQUIRED", "pending_action": { ... } }` renders interactive `[Confirm]`, `[Edit]`, `[Cancel]` cards in `GramSathiFullScreen.jsx` (Web) and `GramSathiScreen.js` (Mobile).
-- **Navigation / Refresh**: `{ "intent": "NAVIGATE", "path": "/crop/67b..." }` or `{ "intent": "REFRESH_UI" }` triggers client navigation (`navigate(action.path)` on Web; stack mapping in `GramSathiScreen.js` on Mobile) or UI refresh.
-
-### 8.7 Voice Input & Audio Processing Pipeline
+### 8.7 Voice Input, TTS & Mobile Keyboard Resilience
 
 1. **Web Speech Input & TTS (`frontend/src/pages/ai/GramSathiFullScreen.jsx`)**:
    - Uses browser Web Speech API (`window.SpeechRecognition || window.webkitSpeechRecognition`) with `continuous = false`, `interimResults = true`, and locale `te-IN` / `hi-IN` / `en-IN`.
    - Voice queries automatically submit and trigger `window.speechSynthesis` TTS playback (with Stop/Pause/Resume/Replay controls); typed queries remain text-only unless manual Listen is clicked.
 2. **Mobile Native Audio Recording & TTS (`app/src/screens/ai/GramSathiScreen.js`, `app/src/utils/audioRecorder.js`)**:
-   - Records native `.m4a` audio using `expo-audio` (primary for Expo SDK 58) with `expo-av` fallback and Android permission Settings deep linking.
+   - Records native `.m4a` audio using `expo-audio` (Exo SDK 58; `expo-av` uninstalled for clean Android R8 builds) with Android permission Settings deep linking.
    - Uploads audio to `POST /api/ai/transcribe` -> FastAPI `ai/router/voice.py`, which transcribes via **Groq Whisper (`whisper-large-v3`)** (primary, native `en`/`te`/`hi`) with fallback to Python `SpeechRecognition` (`recognize_google`).
    - Speaks responses using `expo-speech` with `te-IN` / `hi-IN` / `en-IN` dialect selection.
+3. **Mobile Keyboard & Clipboard Resilience (`app/app.json` & `GramSathiScreen.js`)**:
+   - Sets `"softwareKeyboardLayoutMode": "resize"` in `app/app.json` and pairs `KeyboardAvoidingView` + `useSafeAreaInsets()` with `Keyboard.addListener('keyboardDidShow' / 'keyboardDidHide')` height tracking and `Dimensions` shrink detection so the bottom text input & voice mic bar never hide behind Android Gboard's Clipboard or Emoji toolbars.
 
 ### 8.8 Connection Resilience & Candidate Endpoint Fallback
 
@@ -2299,7 +2319,7 @@ npx expo start
 - **Admin Polls Management (`AdminPolls.jsx`)**: Returns static text: *"Polls management functionality coming soon."*
 - **Admin Announcements (`AdminAnnouncements.jsx`)**: Placeholder UI.
 - **Admin Events (`AdminEvents.jsx`)**: Placeholder UI.
-- **Admin Metrics (`AdminDashboard.jsx`)**: Reads `localStorage.getItem("adminToken")` instead of `"admin-token"` and displays hardcoded fallback stats (`1,248` farmers, `12` schemes), while `AdminModeration.jsx`, `ManageSchemes.jsx`, and `ManageMandiRates.jsx` connect to live admin APIs.
+- **Admin Dashboard (`AdminDashboard.jsx`)**: Authenticated via `"admin-token"`; `AdminModeration.jsx`, `ManageSchemes.jsx`, and `ManageMandiRates.jsx` connect to live admin APIs, while platform-wide summary counters still use fallback metrics when aggregate endpoints are absent.
 
 ### 13.4 Planned or Missing Features
 - **Native Payment Gateway Integration**: UPI and Bank Transfer settlements in WorkGroup and machinery rentals currently record transactions as internal ledger entries without Razorpay, Stripe, or Cashfree integration.
@@ -2308,68 +2328,59 @@ npx expo start
 
 ---
 
-## 14. Known Issues, Bugs & Code Discrepancies
+## 14. Known Issues, Resolved Bugs & Architectural Notes
 
-### 14.1 Confirmed Code Bugs & Route Mismatches
+### 14.1 Resolved Bugs & Architectural Fixes (Verified)
 
-1. **Machinery Route Mismatch in AI Context Resolver**:
-   - *File*: `ai/core/context_resolver.py` (Line 62)
-   - *Buggy Code*: `make_request("GET", "/machinery/fetchall", auth_token)`
-   - *Observed Evidence*: In `backend/index.js`, the route is mounted at `app.use("/machines", machineRoutes)`. There is no `/machinery` prefix in the Express router.
-   - *Impact*: When a user asks GramSathi AI to resolve a machine by name, the request fails with a 404 error, preventing the AI from finding machines.
-   - *Remedy*: Update the endpoint in `context_resolver.py` to `/machines/fetchall`.
+1. **Machinery Route Mismatch in AI Context Resolver (`RESOLVED`)**:
+   - *File*: `ai/core/context_resolver.py`
+   - *Fix*: Updated `resolve_machinery` from `/machinery/fetchall` to `/machines/fetchall` to match `app.use("/machines", machineRoutes)` in `backend/index.js`.
 
-2. **Machinery Booking Route Parameter Discrepancy**:
-   - *Files*: `ai/core/agents/machinery_agent.py` (Line 46-52) vs `backend/controllers/bookingController.js` (Line 7)
-   - *Observed Evidence*: `machinery_agent.py` sends `{ "machineryId": machine_id, "startDate": ..., "endDate": ..., "totalPrice": ... }`. However, `bookingController.js` expects `{ "machineId": ..., "date": ..., "task": ..., "duration": ..., "notes": ... }`.
-   - *Impact*: When GramSathi AI executes machinery booking confirmation, the backend lookup fails because `req.body.machineId` is undefined.
-   - *Remedy*: Align `machinery_agent.py` payload keys and `TASK_REGISTRY` booking slots with `bookingController.js`.
+2. **Machinery Booking Parameter Discrepancy (`RESOLVED`)**:
+   - *Files*: `ai/core/agents/machinery_agent.py` & `backend/controllers/bookingController.js`
+   - *Fix*: Aligned AI booking payload keys (`machineId`, `date`, `task`, `duration`, `notes`) with `bookingController.js`.
 
-3. **SuperAdmin `seedData()` Schema Field Mismatch**:
-   - *Files*: `backend/controllers/adminController.js` (Lines 81–118) vs `backend/models/Scheme.js` & `backend/models/MandiRate.js`
-   - *Observed Evidence*: `seedData()` inserts `{ state, type, benefit }` into `Scheme` and `{ modalPrice, minPrice, maxPrice }` into `MandiRate`. However, `Scheme.js` requires `{ provider, amount, eligibility, applyDate, paymentDate, link }` and `MandiRate.js` requires `{ type, min, max, modal }`.
-   - *Impact*: Triggering `POST /admin/seed` fails Mongoose validation.
-   - *Remedy*: Update `seedData()` sample documents in `adminController.js` to match the required Mongoose schema fields.
+3. **SuperAdmin `seedData()` Schema Field Mismatch (`RESOLVED`)**:
+   - *Files*: `backend/controllers/adminController.js` vs `backend/models/Scheme.js` & `backend/models/MandiRate.js`
+   - *Fix*: Updated `seedData()` sample documents to match required `Scheme` (`provider`, `amount`, `eligibility`, `applyDate`, `paymentDate`, `link`) and `MandiRate` (`type`, `min`, `max`, `modal`) schemas.
 
-4. **Admin Dashboard Token Key Mismatch**:
-   - *File*: `admin/src/pages/admin/AdminDashboard.jsx` (Line 11) vs `admin/src/utils/api.js`
-   - *Observed Evidence*: `AdminDashboard.jsx` checks `localStorage.getItem("adminToken")` instead of `"admin-token"` used by the rest of the Admin portal.
-   - *Impact*: Admin dashboard metric fetch guard fails to locate the stored token.
-   - *Remedy*: Update `AdminDashboard.jsx` to use `"admin-token"`.
+4. **Admin Dashboard Token Key Mismatch (`RESOLVED`)**:
+   - *File*: `admin/src/pages/admin/AdminDashboard.jsx`
+   - *Fix*: Updated `localStorage.getItem("adminToken")` to `"admin-token"` matching `admin/src/utils/api.js`.
 
-### 14.2 AI Agent Parameter Mismatches
-- **Group Operations in AI**:
-  - In `ai/core/agents/group_agent.py`, functions `execute_group_add_member`, `execute_group_record_work`, and `execute_group_mark_attendance` return fallback messages directing the user to navigate to `/groups` rather than executing direct API calls, because group IDs are not dynamically resolved in the agent.
+5. **Work-Group AI Actions & Entity Resolution (`RESOLVED`)**:
+   - *Files*: `ai/core/agents/group_agent.py` & `ai/core/context_resolver.py`
+   - *Fix*: Replaced navigation-only stubs with live `/api/groups` executions for `GROUP_CREATE`, `GROUP_ADD_MEMBER`, `GROUP_RECORD_WORK`, `GROUP_MARK_ATTENDANCE`, `GROUP_SHOW_EARNINGS`, and `GROUP_SETTLEMENT`, backed by `resolve_group` and `resolve_group_members`.
 
-### 14.3 Mobile & Localization Configuration Notes
+6. **Ephemeral Media & Farm Analytics Fixes (`RESOLVED`)**:
+   - *Files*: `backend/utils/cloudinaryUpload.js`, `chatController.js`, `postController.js`, `authController.js` (`getProfileAnalytics`), `Profile.jsx`, `ProfileScreen.js`, `AppImage.js`, `frontend/src/utils/mediaUtils.js`.
+   - *Fix*: Persisted chat and community uploads to Cloudinary with `resolveMediaUrl` normalization and compact fallback badges; replaced fragile analytics queries with reliable `CropCycle.find({ user: userId }).lean()` and `Post.countDocuments(...)` binding.
+
+### 14.2 Mobile & Localization Configuration Notes
 - **Unused Env Toggle in Mobile (`app/.env`)**:
-  - `app/.env` currently defines `EXPO_PUBLIC_USE_RN_FETCH=true` (duplicated), though `app/src/services/api.js` unconditionally uses `fetch` and `uploadWithProgress`.
-- **Hindi Translation Audit**:
-  - Historical key mismatches in `frontend/public/locales/hi/translation.json` were addressed with `scripts/i18n-tool.js`, and new UI strings should always be added to `en`, `hi`, and `te` dictionaries in both `frontend/public/locales/` and `app/src/i18n/translations/`.
+  - `app/.env` defines `EXPO_PUBLIC_USE_RN_FETCH=true`, though `app/src/services/api.js` unconditionally uses `fetch` and `uploadWithProgress`.
+- **EAS OTA & Standalone APK Configuration**:
+  - `app/app.json` configures `expo-updates` (`runtimeVersion: { policy: "appVersion" }`) and `softwareKeyboardLayoutMode: "resize"`; `expo-av` was removed in favor of `expo-audio` so Android Gradle R8 release builds pass cleanly.
 
-### 14.4 Architectural & Scalability Bottlenecks
+### 14.3 Architectural & Scalability Bottlenecks
 - **Socket.IO Single-Instance Memory Store**:
-  - `backend/index.js` uses the default in-memory Socket.IO adapter. If the Node.js backend is scaled horizontally across multiple cluster instances or container replicas, socket room broadcasts will not reach clients on different nodes without a Redis adapter (`@socket.io/redis-adapter`).
+  - `backend/index.js` uses the default in-memory Socket.IO adapter. Horizontal scaling across multiple cluster instances requires a Redis adapter (`@socket.io/redis-adapter`).
 - **AI Service Retry & Latency Budget**:
-  - `backend/services/aiService.js` enforces a 10,000ms request timeout with up to 2 automatic retries on network errors or 5xx responses, meaning upstream LLM latency spikes or cold starts can hold chat requests for ~30 seconds before returning fallback responses.
+  - `backend/services/aiService.js` enforces a 10,000ms request timeout with up to 2 automatic retries on network errors or 5xx responses.
 
 ---
 
 ## 15. Recommended Improvements & Future Roadmap
 
-1. **Fix Discovered Code Mismatches**:
-   - Correct `/machinery/fetchall` to `/machines/fetchall` in `ai/core/context_resolver.py`.
-   - Align `machineryId` -> `machineId` and booking task/duration/date parameters in `ai/core/agents/machinery_agent.py`.
-   - Update `seedData()` fields in `backend/controllers/adminController.js` and fix `"admin-token"` lookup in `admin/src/pages/admin/AdminDashboard.jsx`.
-2. **Implement Production Payment Gateway**:
+1. **Implement Production Payment Gateway**:
    - Integrate Razorpay / Cashfree SDKs for UPI payments in machinery rentals and daily wage payouts.
-3. **Connect Real Computer Vision Model to Plant Doctor**:
+2. **Connect Real Computer Vision Model to Plant Doctor**:
    - Replace the simulated diagnosis timer with a TensorFlow Lite / ONNX model trained on the PlantVillage dataset for genuine crop disease detection.
-4. **Horizontal Socket Scaling**:
+3. **Horizontal Socket Scaling**:
    - Introduce Redis Adapter for Socket.IO to support multi-instance cluster deployment.
-5. **Complete Mobile & Admin Parity**:
+4. **Complete Mobile & Admin Parity**:
    - Add mobile screens for `PlantDoctor` and financial `Reports`, and replace the 5 Admin placeholder pages (`Users`, `Groups`, `Polls`, `Announcements`, `Events`) with live backend endpoints.
-6. **Automated Unit & Integration Test Suite**:
+5. **Automated Unit & Integration Test Suite**:
    - Introduce Jest/Supertest for backend REST endpoint testing, React Testing Library for frontend components, and Pytest for the AI task engine and HITL validator.
 
 ---
@@ -2380,11 +2391,11 @@ npx expo start
 
 | Component / Subsystem | Verification Status | Source Files Audited |
 | :--- | :--- | :--- |
-| **Backend Core** | 100% Complete | `backend/index.js`, 12 routes, 12 controllers, 19 models, 3 services (`aiService.js`, `groupService.js`, `recommendationService.js`), 2 middlewares (`fetchUser.js`, `uploadMiddleware.js`) |
-| **Frontend Web SPA** | 100% Complete | `frontend/src/App.jsx`, 29 routes (65 files in `frontend/src/pages/`), layouts, 10 UI components (`frontend/src/components/ui/`), 4 hooks, `i18n` locales (`en`, `hi`, `te`) |
+| **Backend Core** | 100% Complete | `backend/index.js`, 12 routes, 12 controllers, 19 models, 3 services (`aiService.js`, `groupService.js`, `recommendationService.js`), `utils/cloudinaryUpload.js`, 2 middlewares (`fetchUser.js`, `uploadMiddleware.js`) |
+| **Frontend Web SPA** | 100% Complete | `frontend/src/App.jsx`, 29 routes, layouts, 10 UI components (`frontend/src/components/ui/`), `ContextualAIButton.jsx`, `utils/mediaUtils.js`, 4 hooks, `i18n` locales (`en`, `hi`, `te`) |
 | **Admin Web Portal** | 100% Complete | `admin/src/App.jsx`, 12 pages (`AdminLanding`, `Login`, `Register`, `Dashboard`, `Schemes`, `MandiRates`, `Moderation`, plus 5 placeholders), layout, `utils/api.js` |
-| **GramSathi AI Service**| 100% Complete | `ai/main.py`, routers (`chat.py`, `voice.py`), schemas, 3 LLM providers (`GroqEngine`, `HuggingFaceEngine`, `GeminiEngine`), `engines/engine.py`, `action_validator.py`, 8 agents (`28` keys in `TASK_REGISTRY`), `smart_matcher.py`, `route_registry.py` |
-| **React Native Mobile App** | 100% Complete | `app/App.js`, `navigation/` (`AuthNavigator`, `MainNavigator`, 28 routed screens / 30 files in `app/src/screens/`, 74 total `.js` files in `app/src/`), 3 contexts, 14 services, 13 components, `i18n/translations/` |
+| **GramSathi AI Service**| 100% Complete | `ai/main.py`, routers (`chat.py`, `voice.py`), schemas, 3 LLM providers (`GroqEngine`, `HuggingFaceEngine`, `GeminiEngine`), `engines/engine.py`, `action_validator.py`, 8 agents (`31` keys in `TASK_REGISTRY`), `smart_matcher.py`, `context_resolver.py`, `route_registry.py` |
+| **React Native Mobile App** | 100% Complete | `app/App.js`, `navigation/` (`AuthNavigator`, `MainNavigator`, 28 routed screens), 3 contexts, 14 services, `ContextualAIButton.js`, `AppImage.js`, `utils/mediaUtils.js`, `utils/reportExport.js`, `i18n/translations/` |
 
 ### 16.2 Documentation Sign-Off
 This document represents an exhaustive, technically rigorous, and verified architectural reference of the existing AgriSpine project codebase. All file references, schema attributes, formulas, API routes, and operational workflows have been validated against the actual source code.

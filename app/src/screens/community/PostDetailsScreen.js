@@ -29,6 +29,7 @@ import communityService from '../../services/communityService';
 import { useAuth } from '../../hooks/useAuth';
 import { useTranslation } from '../../hooks/useTranslation';
 import { formatDate, formatRelativeTime } from '../../utils/formatters';
+import { resolveMediaUrl } from '../../utils/mediaUtils';
 
 const CATEGORIES = [
   'Crop Management',
@@ -749,7 +750,8 @@ const PostDetailsScreen = ({ route, navigation }) => {
             {mediaList.length > 0 && (
               <View style={styles.mediaGallery}>
                 {mediaList.map((m, idx) => {
-                  const url = typeof m === 'string' ? m : m?.url;
+                  const rawUrl = typeof m === 'string' ? m : m?.url;
+                  const url = resolveMediaUrl(rawUrl);
                   if (!url) return null;
                   const isDoc =
                     (typeof m === 'object' && (m?.type === 'document' || m?.type === 'file')) ||
@@ -786,6 +788,7 @@ const PostDetailsScreen = ({ route, navigation }) => {
                         enablePreview
                         borderRadius={12}
                         fallbackType="generic"
+                        compactFallback
                       />
                     </View>
                   );

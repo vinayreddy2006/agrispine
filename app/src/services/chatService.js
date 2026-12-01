@@ -46,6 +46,11 @@ export const chatService = {
     return await api.delete(API_ENDPOINTS.CHAT_DELETE_MSG(id));
   },
 
+  // Delete for me (single or multiple, including deleted message stubs)
+  deleteForMe: async (messageIds) => {
+    return await api.put(API_ENDPOINTS.CHAT_DELETE_FOR_ME, { messageIds });
+  },
+
   // Clear chat
   clearChat: async (conversationId) => {
     return await api.delete(API_ENDPOINTS.CHAT_CLEAR(conversationId));

@@ -88,7 +88,7 @@ export const getCropById = async (req, res) => {
 /* -------------------------------------------------------------------------- */
 export const addExpense = async (req, res) => {
   try {
-    const { type, amount, date } = req.body;
+    const { type, category, description, title, notes, amount, date } = req.body;
     
     // Find crop
     const crop = await CropCycle.findById(req.params.id);
@@ -97,8 +97,20 @@ export const addExpense = async (req, res) => {
     // Security check
     if (crop.user.toString() !== req.user.id) return res.status(401).send("Not Allowed");
 
+    const resolvedCategory = category || type || 'General';
+    const resolvedDescription = (description || title || '').trim();
+    const resolvedNotes = (notes || '').trim();
+
     // Add new expense to the array
-    crop.expenses.push({ type, amount, date });
+    crop.expenses.push({
+      type: type || resolvedCategory,
+      category: resolvedCategory,
+      description: resolvedDescription,
+      title: resolvedDescription,
+      notes: resolvedNotes,
+      amount: Number(amount),
+      date: date || Date.now()
+    });
     
     await crop.save();
     res.json(crop); // Return updated crop

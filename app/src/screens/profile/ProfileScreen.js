@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   Text,
@@ -26,6 +27,7 @@ import LocationConfirmationModal from '../../components/LocationConfirmationModa
 import { useAuth } from '../../hooks/useAuth';
 import { useTranslation } from '../../hooks/useTranslation';
 import api from '../../services/api';
+import authService from '../../services/authService';
 import { API_ENDPOINTS } from '../../constants/config';
 import { formatCurrency } from '../../utils/formatters';
 
@@ -73,7 +75,7 @@ const ProfileScreen = ({ navigation }) => {
       setLoading(true);
       const [userRes, analyticsRes] = await Promise.allSettled([
         api.post(API_ENDPOINTS.GET_USER, {}),
-        api.get(API_ENDPOINTS.PROFILE_ANALYTICS),
+        authService.getProfileAnalytics(),
       ]);
 
       if (userRes.status === 'fulfilled' && userRes.value) {
@@ -82,7 +84,15 @@ const ProfileScreen = ({ navigation }) => {
       }
 
       if (analyticsRes.status === 'fulfilled' && analyticsRes.value) {
-        setAnalytics(analyticsRes.value);
+        const a = analyticsRes.value.analytics || analyticsRes.value.data || analyticsRes.value || {};
+        setAnalytics({
+          activeCrops: Number(a.activeCrops) || 0,
+          completedCrops: Number(a.completedCrops) || 0,
+          expensesRecorded: Number(a.expensesRecorded) || 0,
+          forumPosts: Number(a.forumPosts) || 0,
+          totalSpent: Number(a.totalSpent ?? a.totalInvestment) || 0,
+          totalRevenue: Number(a.totalRevenue) || 0,
+        });
       }
     } catch (err) {
       console.log('Error loading profile data:', err.message);
@@ -91,9 +101,17 @@ const ProfileScreen = ({ navigation }) => {
     }
   }, [updateUser]);
 
+  useFocusEffect(
+    useCallback(() => {
+      loadProfileData();
+    }, [loadProfileData])
+  );
+
   useEffect(() => {
-    loadProfileData();
-  }, [loadProfileData]);
+    if (activeTab === 'analytics') {
+      loadProfileData();
+    }
+  }, [activeTab, loadProfileData]);
 
   const onRefresh = async () => {
     setRefreshing(true);

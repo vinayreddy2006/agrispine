@@ -39,8 +39,13 @@ const ExpenseHistory = ({
                                     {getExpenseIcon(exp.type)}
                                 </div>
                                 <div>
-                                    <p className="font-bold text-text-primary dark:text-gray-200 text-sm">{exp.type}</p>
-                                    <p className="text-xs text-text-muted dark:text-gray-400">{new Date(exp.date).toLocaleDateString()}</p>
+                                    <p className="font-bold text-text-primary dark:text-gray-200 text-sm">
+                                        {exp.description || exp.title || exp.type || exp.category || 'General'}
+                                    </p>
+                                    <p className="text-xs text-text-muted dark:text-gray-400">
+                                        {(exp.description || exp.title) && (exp.category || exp.type) ? `${exp.category || exp.type} • ` : ''}
+                                        {new Date(exp.date).toLocaleDateString()}
+                                    </p>
                                 </div>
                             </div>
                             <div className="flex items-center gap-4">

@@ -34,7 +34,11 @@ const cropSchema = new mongoose.Schema({
 
   expenses: [
     {
-      type: { type: String }, 
+      type: { type: String },
+      category: { type: String, default: 'General' },
+      description: { type: String, default: '' },
+      title: { type: String, default: '' },
+      notes: { type: String, default: '' },
       amount: { type: Number },
       date: { type: Date, default: Date.now }
     }

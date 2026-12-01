@@ -167,6 +167,8 @@ const ChatScreen = ({ route, navigation }) => {
   const [forwardingMessage, setForwardingMessage] = useState(null);
   const [forwardConversations, setForwardConversations] = useState([]);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedMessageIds, setSelectedMessageIds] = useState([]);
   const currentUserId = user?._id || user?.id;
 
   // 1. Auto-resolve conversation ID if navigating from outside (e.g. Machine Details with farmerId)
@@ -732,9 +734,108 @@ const ChatScreen = ({ route, navigation }) => {
     }
     setIsActionModalOpen(false);
     Alert.alert(
-      'Copied',
-      t('chat_ui.msg_copied') || 'Message copied to clipboard'
+      t('chat_ui.copied', 'Message copied'),
+      t('chat_ui.msg_copied', 'Message copied to clipboard')
     );
+  };
+
+  const enterSelectionMode = (msg) => {
+    if (!msg?._id) return;
+    setIsActionModalOpen(false);
+    setIsSelectionMode(true);
+    setSelectedMessageIds((prev) =>
+      prev.includes(msg._id) ? prev : [...prev, msg._id]
+    );
+  };
+
+  const toggleSelectMessage = (msgId) => {
+    if (!msgId) return;
+    setSelectedMessageIds((prev) => {
+      const next = prev.includes(msgId)
+        ? prev.filter((id) => id !== msgId)
+        : [...prev, msgId];
+      if (next.length === 0) {
+        setIsSelectionMode(false);
+      }
+      return next;
+    });
+  };
+
+  const exitSelectionMode = () => {
+    setIsSelectionMode(false);
+    setSelectedMessageIds([]);
+  };
+
+  const handleDeleteForMe = async (ids) => {
+    try {
+      const idList = Array.isArray(ids) ? ids : [ids];
+      if (idList.length === 0) return;
+      await chatService.deleteForMe(idList);
+      setMessages((prev) => prev.filter((m) => !idList.includes(m._id)));
+      setIsActionModalOpen(false);
+      exitSelectionMode();
+    } catch (e) {
+      Alert.alert('Error', 'Could not delete message.');
+    }
+  };
+
+  const handleBulkDeleteSelected = () => {
+    if (selectedMessageIds.length === 0) return;
+    const selectedMsgs = messages.filter((m) => selectedMessageIds.includes(m._id));
+    const canDeleteForEveryone =
+      selectedMsgs.length > 0 &&
+      selectedMsgs.every((m) => m.senderId === currentUserId && !m.isDeleted);
+
+    const buttons = [
+      { text: t('common.cancel', 'Cancel'), style: 'cancel' },
+      {
+        text: t('chat_ui.delete_for_me', 'Delete for Me'),
+        style: 'destructive',
+        onPress: () => handleDeleteForMe(selectedMessageIds),
+      },
+    ];
+
+    if (canDeleteForEveryone) {
+      buttons.push({
+        text: t('chat_ui.delete_for_everyone', 'Delete for Everyone'),
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await Promise.all(selectedMessageIds.map((id) => chatService.deleteMessage(id)));
+            if (socket && isConnected) {
+              selectedMessageIds.forEach((id) => {
+                socket.emit('delete_message', { messageId: id, conversationId });
+              });
+            }
+            setMessages((prev) =>
+              prev.map((m) =>
+                selectedMessageIds.includes(m._id)
+                  ? { ...m, isDeleted: true, text: 'This message was deleted' }
+                  : m
+              )
+            );
+            exitSelectionMode();
+          } catch (e) {
+            Alert.alert('Error', 'Could not delete selected messages.');
+          }
+        },
+      });
+    }
+
+    Alert.alert(
+      t('chat_ui.delete', 'Delete Message'),
+      `${selectedMessageIds.length} ${t('chat_ui.selected', 'selected')}`,
+      buttons
+    );
+  };
+
+  const handleBulkCopySelected = async () => {
+    const texts = messages
+      .filter((m) => selectedMessageIds.includes(m._id) && !m.isDeleted && m.text)
+      .map((m) => m.text);
+    if (texts.length === 0) return;
+    await handleCopyMessage({ text: texts.join('\n') });
+    exitSelectionMode();
   };
 
   const handleToggleStar = async (msg) => {
@@ -873,7 +974,8 @@ const ChatScreen = ({ route, navigation }) => {
     const isStarred =
       Array.isArray(item.starredBy) && item.starredBy.includes(currentUserId);
     const hasReactions = Array.isArray(item.reactions) && item.reactions.length > 0;
-    const isSelected = selectedMessage?._id === item._id && isActionModalOpen;
+    const isChecked = selectedMessageIds.includes(item._id);
+    const isSelected = (selectedMessage?._id === item._id && isActionModalOpen) || isChecked;
     const isFlashed = highlightedMessageId === item._id;
 
     return (
@@ -890,15 +992,30 @@ const ChatScreen = ({ route, navigation }) => {
         >
           <TouchableOpacity
             activeOpacity={0.9}
+            onPress={() => {
+              if (isSelectionMode) {
+                toggleSelectMessage(item._id);
+              }
+            }}
             onLongPress={() => {
-              setSelectedMessage(item);
-              setIsActionModalOpen(true);
+              if (isSelectionMode) {
+                toggleSelectMessage(item._id);
+              } else {
+                setSelectedMessage(item);
+                setIsActionModalOpen(true);
+              }
             }}
             style={[
               styles.messageRow,
               isMe ? styles.messageRowRight : styles.messageRowLeft,
+              isSelectionMode && { alignItems: 'center' },
             ]}
           >
+            {isSelectionMode && (
+              <View style={[styles.selectionCheckbox, isChecked && styles.selectionCheckboxActive]}>
+                {isChecked && <MaterialCommunityIcons name="check" size={14} color="#FFFFFF" />}
+              </View>
+            )}
             {!isMe && (
               <Avatar
                 source={item.senderImage}
@@ -1078,7 +1195,39 @@ const ChatScreen = ({ route, navigation }) => {
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
       
-      {/* Custom Chat Header */}
+      {/* Custom Chat Header or Multi-Select Action Bar */}
+      {isSelectionMode ? (
+        <View style={styles.selectionHeaderBar}>
+          <TouchableOpacity onPress={exitSelectionMode} style={styles.headerBackBtn}>
+            <MaterialCommunityIcons name="close" size={24} color={colors.textPrimary} />
+          </TouchableOpacity>
+          <Text style={styles.selectionCountText}>
+            {selectedMessageIds.length} {t('chat_ui.selected', 'selected')}
+          </Text>
+          <View style={styles.headerRightActions}>
+            {selectedMessageIds.length === 1 && (() => {
+              const singleMsg = messages.find((m) => m._id === selectedMessageIds[0]);
+              return singleMsg && !singleMsg.isDeleted ? (
+                <TouchableOpacity
+                  style={styles.headerActionBtn}
+                  onPress={() => {
+                    exitSelectionMode();
+                    handleOpenForward(singleMsg);
+                  }}
+                >
+                  <MaterialCommunityIcons name="share" size={22} color={colors.primary} />
+                </TouchableOpacity>
+              ) : null;
+            })()}
+            <TouchableOpacity style={styles.headerActionBtn} onPress={handleBulkCopySelected}>
+              <MaterialCommunityIcons name="content-copy" size={21} color={colors.textPrimary} />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.headerActionBtn} onPress={handleBulkDeleteSelected}>
+              <MaterialCommunityIcons name="delete-outline" size={22} color="#EF4444" />
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
       <View style={styles.headerBar}>
         <TouchableOpacity
           onPress={() => navigation.goBack()}
@@ -1126,6 +1275,7 @@ const ChatScreen = ({ route, navigation }) => {
           </TouchableOpacity>
         </View>
       </View>
+      )}
 
       {/* Message List */}
       {loading ? (
@@ -1265,82 +1415,124 @@ const ChatScreen = ({ route, navigation }) => {
           onPress={() => setIsActionModalOpen(false)}
         >
           <View style={styles.actionModalContent}>
-            {/* Quick Reactions */}
-            <View style={styles.reactionPickerRow}>
-              {QUICK_EMOJIS.map((emoji) => {
-                const isSelectedEmoji = selectedMessage?.reactions?.some(
-                  (r) => (r.user?._id || r.user)?.toString() === currentUserId?.toString() && r.emoji === emoji
-                );
-                return (
-                  <TouchableOpacity
-                    key={emoji}
-                    style={[styles.reactionBtn, isSelectedEmoji && styles.reactionBtnSelected]}
-                    onPress={() => {
-                      if (isSelectedEmoji) {
-                        handleRemoveReaction(selectedMessage._id);
-                      } else {
-                        handleReact(selectedMessage, emoji);
-                      }
-                    }}
-                  >
-                    <Text style={styles.reactionPickerEmoji}>{emoji}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <View style={styles.actionList}>
-              <TouchableOpacity
-                style={styles.actionItem}
-                onPress={() => handleReply(selectedMessage)}
-              >
-                <MaterialCommunityIcons name="reply" size={22} color={colors.primary} />
-                <Text style={styles.actionItemText}>{t('chat_ui.reply') || 'Reply'}</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.actionItem}
-                onPress={() => handleOpenForward(selectedMessage)}
-              >
-                <MaterialCommunityIcons name="share" size={22} color={colors.primary} />
-                <Text style={styles.actionItemText}>{t('chat_ui.forward_msg') || 'Forward'}</Text>
-              </TouchableOpacity>
-
-              {selectedMessage?.text ? (
+            {selectedMessage?.isDeleted ? (
+              <View style={styles.actionList}>
                 <TouchableOpacity
                   style={styles.actionItem}
-                  onPress={() => handleCopyMessage(selectedMessage)}
+                  onPress={() => enterSelectionMode(selectedMessage)}
                 >
-                  <MaterialCommunityIcons name="content-copy" size={22} color={colors.textSecondary} />
-                  <Text style={styles.actionItemText}>{t('chat_ui.copy') || 'Copy Text'}</Text>
+                  <MaterialCommunityIcons name="checkbox-marked-circle-outline" size={22} color={colors.primary} />
+                  <Text style={styles.actionItemText}>{t('chat_ui.select_message', 'Select Message')}</Text>
                 </TouchableOpacity>
-              ) : null}
 
-              <TouchableOpacity
-                style={styles.actionItem}
-                onPress={() => handleToggleStar(selectedMessage)}
-              >
-                <MaterialCommunityIcons name="star-outline" size={22} color="#F59E0B" />
-                <Text style={styles.actionItemText}>
-                  {Array.isArray(selectedMessage?.starredBy) &&
-                  selectedMessage.starredBy.includes(currentUserId)
-                    ? 'Unstar Message'
-                    : 'Star Message'}
-                </Text>
-              </TouchableOpacity>
-
-              {selectedMessage?.senderId === currentUserId && (
                 <TouchableOpacity
                   style={styles.actionItem}
-                  onPress={() => handleDeleteMessage(selectedMessage)}
+                  onPress={() => handleDeleteForMe(selectedMessage._id)}
                 >
                   <MaterialCommunityIcons name="delete-outline" size={22} color="#EF4444" />
                   <Text style={[styles.actionItemText, { color: '#EF4444' }]}>
-                    Delete Message
+                    {t('chat_ui.delete_for_me', 'Delete for Me')}
                   </Text>
                 </TouchableOpacity>
-              )}
-            </View>
+              </View>
+            ) : (
+              <>
+                {/* Quick Reactions */}
+                <View style={styles.reactionPickerRow}>
+                  {QUICK_EMOJIS.map((emoji) => {
+                    const isSelectedEmoji = selectedMessage?.reactions?.some(
+                      (r) => (r.user?._id || r.user)?.toString() === currentUserId?.toString() && r.emoji === emoji
+                    );
+                    return (
+                      <TouchableOpacity
+                        key={emoji}
+                        style={[styles.reactionBtn, isSelectedEmoji && styles.reactionBtnSelected]}
+                        onPress={() => {
+                          if (isSelectedEmoji) {
+                            handleRemoveReaction(selectedMessage._id);
+                          } else {
+                            handleReact(selectedMessage, emoji);
+                          }
+                        }}
+                      >
+                        <Text style={styles.reactionPickerEmoji}>{emoji}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.actionList}>
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => handleReply(selectedMessage)}
+                  >
+                    <MaterialCommunityIcons name="reply" size={22} color={colors.primary} />
+                    <Text style={styles.actionItemText}>{t('chat_ui.reply', 'Reply')}</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => handleOpenForward(selectedMessage)}
+                  >
+                    <MaterialCommunityIcons name="share" size={22} color={colors.primary} />
+                    <Text style={styles.actionItemText}>{t('chat_ui.forward', 'Forward Message')}</Text>
+                  </TouchableOpacity>
+
+                  {selectedMessage?.text ? (
+                    <TouchableOpacity
+                      style={styles.actionItem}
+                      onPress={() => handleCopyMessage(selectedMessage)}
+                    >
+                      <MaterialCommunityIcons name="content-copy" size={22} color={colors.textSecondary} />
+                      <Text style={styles.actionItemText}>{t('chat_ui.copy', 'Copy Message')}</Text>
+                    </TouchableOpacity>
+                  ) : null}
+
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => enterSelectionMode(selectedMessage)}
+                  >
+                    <MaterialCommunityIcons name="checkbox-marked-circle-outline" size={22} color={colors.primary} />
+                    <Text style={styles.actionItemText}>{t('chat_ui.select_message', 'Select Message')}</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => handleToggleStar(selectedMessage)}
+                  >
+                    <MaterialCommunityIcons name="star-outline" size={22} color="#F59E0B" />
+                    <Text style={styles.actionItemText}>
+                      {Array.isArray(selectedMessage?.starredBy) &&
+                      selectedMessage.starredBy.includes(currentUserId)
+                        ? t('chat_ui.unstar', 'Unstar Message')
+                        : t('chat_ui.star', 'Star Message')}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.actionItem}
+                    onPress={() => handleDeleteForMe(selectedMessage?._id)}
+                  >
+                    <MaterialCommunityIcons name="delete-sweep-outline" size={22} color="#EF4444" />
+                    <Text style={[styles.actionItemText, { color: '#EF4444' }]}>
+                      {t('chat_ui.delete_for_me', 'Delete for Me')}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {selectedMessage?.senderId === currentUserId && (
+                    <TouchableOpacity
+                      style={styles.actionItem}
+                      onPress={() => handleDeleteMessage(selectedMessage)}
+                    >
+                      <MaterialCommunityIcons name="delete-outline" size={22} color="#EF4444" />
+                      <Text style={[styles.actionItemText, { color: '#EF4444' }]}>
+                        {t('chat_ui.delete_for_everyone', 'Delete for Everyone')}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </>
+            )}
           </View>
         </TouchableOpacity>
       </Modal>
@@ -1761,6 +1953,37 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     gap: 10,
+  },
+  selectionHeaderBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#A7F3D0',
+    gap: 10,
+  },
+  selectionCountText: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  selectionCheckbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: '#94A3B8',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  selectionCheckboxActive: {
+    backgroundColor: '#10B981',
+    borderColor: '#10B981',
   },
   headerBackBtn: {
     padding: 6,

@@ -57,6 +57,10 @@ export const fetchCurrentUser = async () => {
   return response.user || response;
 };
 
+export const getProfileAnalytics = async () => {
+  return await api.get(API_ENDPOINTS.PROFILE_ANALYTICS);
+};
+
 export const logoutUser = async () => {
   await clearAuthSession();
 };
@@ -74,6 +78,7 @@ export default {
   loginUser,
   registerUser,
   fetchCurrentUser,
+  getProfileAnalytics,
   logoutUser,
   checkStoredSession,
 };

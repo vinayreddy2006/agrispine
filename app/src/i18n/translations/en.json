@@ -1271,7 +1271,18 @@
     "msg_copied": "Message copied",
     "tap_to_remove": "Tap to remove",
     "you_tap_to_remove": "You • Tap to remove",
-    "reactions": "Reactions"
+    "reactions": "Reactions",
+    "reply": "Reply",
+    "copy": "Copy Message",
+    "copied": "Message copied",
+    "select_message": "Select Message",
+    "forward": "Forward Message",
+    "star": "Star Message",
+    "unstar": "Unstar Message",
+    "delete": "Delete Message",
+    "delete_for_me": "Delete for Me",
+    "delete_for_everyone": "Delete for Everyone",
+    "selected": "selected"
   },
   "groups_ui": {
     "title": "Srama Shakthi Groups",

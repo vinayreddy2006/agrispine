@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View,
+  Text,
   Image,
   StyleSheet,
   ActivityIndicator,
@@ -29,6 +30,7 @@ const AppImage = ({
   enablePreview = false,
   fallbackSource,
   borderRadius = 0,
+  compactFallback = false,
 }) => {
   const [loading, setLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -75,6 +77,14 @@ const AppImage = ({
   }
 
   if ((!finalSource || hasError) && !fallbackAsset) {
+    if (compactFallback) {
+      return (
+        <View style={styles.compactFallbackBadge}>
+          <MaterialCommunityIcons name="image-off-outline" size={16} color={colors.textMuted} />
+          <Text style={styles.compactFallbackText}>Image unavailable</Text>
+        </View>
+      );
+    }
     return (
       <View
         style={[
@@ -180,6 +190,23 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceSecondary,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  compactFallbackBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: colors.surfaceSecondary || '#F1F5F9',
+    borderWidth: 1,
+    borderColor: colors.border || '#E2E8F0',
+  },
+  compactFallbackText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
   },
   loaderOverlay: {
     ...StyleSheet.absoluteFillObject,

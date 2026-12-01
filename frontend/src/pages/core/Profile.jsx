@@ -73,9 +73,29 @@ const Profile = () => {
         }
     };
 
+    const fetchAnalytics = async () => {
+        try {
+            const token = localStorage.getItem("token");
+            if (!token) return;
+            const { data } = await api.get("/auth/profile-analytics", { headers: { "auth-token": token } });
+            const payload = data?.analytics || data?.data || data || {};
+            setAnalytics({
+                activeCrops: Number(payload.activeCrops) || 0,
+                completedCrops: Number(payload.completedCrops) || 0,
+                expensesRecorded: Number(payload.expensesRecorded) || 0,
+                forumPosts: Number(payload.forumPosts) || 0,
+                totalInvestment: Number(payload.totalInvestment ?? payload.totalSpent) || 0,
+                totalRevenue: Number(payload.totalRevenue) || 0
+            });
+        } catch (err) {
+            console.error("Error fetching profile analytics:", err);
+        }
+    };
+
     useEffect(() => {
         if (activeTab === 'privacy') fetchBlockedUsers();
         if (activeTab === 'machinery') fetchMyMachines();
+        if (activeTab === 'analytics') fetchAnalytics();
     }, [activeTab]);
 
     useEffect(() => {
@@ -107,7 +127,15 @@ const Profile = () => {
                     preferredLanguage: data.preferredLanguage || "en"
                 });
 
-                setAnalytics(analyticsRes.data);
+                const payload = analyticsRes.data?.analytics || analyticsRes.data?.data || analyticsRes.data || {};
+                setAnalytics({
+                    activeCrops: Number(payload.activeCrops) || 0,
+                    completedCrops: Number(payload.completedCrops) || 0,
+                    expensesRecorded: Number(payload.expensesRecorded) || 0,
+                    forumPosts: Number(payload.forumPosts) || 0,
+                    totalInvestment: Number(payload.totalInvestment ?? payload.totalSpent) || 0,
+                    totalRevenue: Number(payload.totalRevenue) || 0
+                });
 
                 const tName = await translateText(data.name, i18n.language);
                 const tVillage = await translateText(data.village, i18n.language);

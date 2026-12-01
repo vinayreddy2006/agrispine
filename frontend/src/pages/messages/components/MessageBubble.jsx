@@ -306,11 +306,15 @@ const MessageBubble = ({
                     )}
                 </div>
 
-                {!selectionMode && !isDeleted && (
+                {!selectionMode && (
                     <div className={`absolute -right-16 top-0 opacity-0 group-hover:opacity-100 transition duration-200 flex items-center gap-0.5 bg-surface/90 dark:bg-gray-800/90 backdrop-blur rounded-full px-1 py-0.5 shadow-md border border-border z-20 ${isMe ? '-left-16 right-auto' : '-right-16'}`}>
-                        <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-emerald-600 transition-colors" title={t('community.reply', { defaultValue: "Reply" })} onClick={(e) => { e.stopPropagation(); setReplyingTo(msg); }}><Reply className="w-3.5 h-3.5" /></button>
-                        <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-emerald-600 transition-colors" title={t('village.forward', { defaultValue: "Forward" })} onClick={(e) => { e.stopPropagation(); if (onOpenForward) onOpenForward(msg); }}><Forward className="w-3.5 h-3.5" /></button>
-                        <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-emerald-600 transition-colors" title={t('village.reactions', { defaultValue: "React" })} onClick={(e) => { e.stopPropagation(); setShowReactionPicker(showReactionPicker === msg._id ? null : msg._id); setActiveMessageMenu(null); }}><Smile className="w-3.5 h-3.5" /></button>
+                        {!isDeleted && (
+                            <>
+                                <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-emerald-600 transition-colors" title={t('community.reply', { defaultValue: "Reply" })} onClick={(e) => { e.stopPropagation(); setReplyingTo(msg); }}><Reply className="w-3.5 h-3.5" /></button>
+                                <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-emerald-600 transition-colors" title={t('village.forward', { defaultValue: "Forward" })} onClick={(e) => { e.stopPropagation(); if (onOpenForward) onOpenForward(msg); }}><Forward className="w-3.5 h-3.5" /></button>
+                                <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-emerald-600 transition-colors" title={t('village.reactions', { defaultValue: "React" })} onClick={(e) => { e.stopPropagation(); setShowReactionPicker(showReactionPicker === msg._id ? null : msg._id); setActiveMessageMenu(null); }}><Smile className="w-3.5 h-3.5" /></button>
+                            </>
+                        )}
                         <button className="p-1 rounded-full hover:bg-background text-text-muted hover:text-text-primary transition-colors" onClick={(e) => { e.stopPropagation(); setActiveMessageMenu(activeMessageMenu === msg._id ? null : msg._id); setShowReactionPicker(null); }}><ChevronDown className="w-3.5 h-3.5" /></button>
                     </div>
                 )}
@@ -405,9 +409,14 @@ const MessageBubble = ({
                                 </div>
                             </>
                         ) : (
-                            <button onClick={() => handleDeleteSingle(msg)} className="w-full text-left px-4 py-2 hover:bg-background text-sm text-text-primary flex items-center gap-3 transition-colors">
-                                <Trash2 className="w-4 h-4 text-text-muted" /> {t('village.delete_me', { defaultValue: "Delete for me" })}
-                            </button>
+                            <>
+                                <button onClick={() => startSelection(msg._id)} className="w-full text-left px-4 py-2 hover:bg-background text-sm text-text-primary flex items-center gap-3 transition-colors">
+                                    <CheckSquare className="w-4 h-4 text-text-muted" /> {t('village.select_msg', { defaultValue: "Select Message" })}
+                                </button>
+                                <button onClick={() => handleDeleteSingle(msg)} className="w-full text-left px-4 py-2 hover:bg-background text-sm text-red-600 flex items-center gap-3 transition-colors">
+                                    <Trash2 className="w-4 h-4" /> {t('village.delete_me', { defaultValue: "Delete for me" })}
+                                </button>
+                            </>
                         )}
                     </div>
                 )}
