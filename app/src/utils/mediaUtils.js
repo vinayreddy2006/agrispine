@@ -35,31 +35,33 @@ export const resolveMediaUrl = (rawUrl) => {
     return trimmed;
   }
 
+  const base = (API_BASE_URL || '').replace(/\/+$/, '');
+
   // Replace localhost, 127.0.0.1, or local LAN IP addresses with API_BASE_URL
   if (/^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?/i.test(trimmed)) {
-    return trimmed.replace(/^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?/i, API_BASE_URL);
+    return trimmed.replace(/^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?/i, base);
   }
 
   // Upgrade insecure http URL pointing to the deployed backend to https
   if (trimmed.startsWith('http://agrispine-backend.onrender.com')) {
-    return trimmed.replace('http://agrispine-backend.onrender.com', API_BASE_URL);
+    return trimmed.replace('http://agrispine-backend.onrender.com', base);
   }
 
   // Relative upload paths
   if (trimmed.startsWith('/uploads/') || trimmed.startsWith('uploads/')) {
     const cleanPath = trimmed.replace(/^\/+/, '');
-    return `${API_BASE_URL}/${cleanPath}`;
+    return `${base}/${cleanPath}`;
   }
 
   // Relative machines paths
   if (trimmed.startsWith('/machines/') || trimmed.startsWith('machines/')) {
     const cleanPath = trimmed.replace(/^\/+/, '');
-    return `${API_BASE_URL}/${cleanPath}`;
+    return `${base}/${cleanPath}`;
   }
 
   // Other relative paths
   if (trimmed.startsWith('/')) {
-    return `${API_BASE_URL}${trimmed}`;
+    return `${base}${trimmed}`;
   }
 
   // Full remote URLs (e.g. Cloudinary, Unsplash, external CDNs)

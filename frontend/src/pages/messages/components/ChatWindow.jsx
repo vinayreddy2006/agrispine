@@ -17,6 +17,7 @@ import { useVoiceRecorder } from "../../../hooks/useVoiceRecorder";
 import { useChatSelection } from "../../../hooks/useChatSelection";
 import { groupMessagesByDate, getUserColor } from "../utils/chatHelpers";
 import { renderName, getAvatarUrl } from "../../../utils/userUtils";
+import { resolveMediaUrl } from "../../../utils/mediaUtils";
 
 const AGRI_THEMES = [
     { id: 'default', name: 'Default Green', url: 'https://www.transparenttextures.com/patterns/cubes.png', color: '#e5ddd5' },
@@ -71,7 +72,7 @@ const ChatWindow = ({ currentUser, conversation, socket, goBack, fetchConversati
 
     const chatName = conversation.isGroup ? conversation.groupName : renderName(getOtherParticipant(), currentUser) || "Unknown";
     const chatIcon = conversation.isGroup 
-        ? conversation.groupIcon || `https://ui-avatars.com/api/?name=${encodeURIComponent(conversation.groupName || 'Group')}&background=random` 
+        ? resolveMediaUrl(conversation.groupIcon) || `https://ui-avatars.com/api/?name=${encodeURIComponent(conversation.groupName || 'Group')}&background=random` 
         : getAvatarUrl(getOtherParticipant());
 
     const isBlocked = conversation.isGroup ? false : currentUser?.blockedUsers?.some(u => {
@@ -79,17 +80,7 @@ const ChatWindow = ({ currentUser, conversation, socket, goBack, fetchConversati
         return id === getOtherParticipant()?._id;
     });
 
-    const getFileUrl = (path) => {
-        if (!path) return null;
-        if (path.includes("http") && !path.includes("localhost")) return path;
-        
-        const rawUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
-        const SERVER_URL = rawUrl.replace(/\/api\/?$/, '').replace(/\/$/, '');
-        
-        if (path.includes("localhost")) return path.replace("http://localhost:5000", SERVER_URL);
-        if (path.startsWith("/")) return `${SERVER_URL}${path}`;
-        return path;
-    };
+    const getFileUrl = (path) => resolveMediaUrl(path);
 
     useEffect(() => {
         setMembers(conversation.participants);

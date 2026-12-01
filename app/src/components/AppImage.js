@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Image,
@@ -51,6 +51,11 @@ const AppImage = ({
     : resolvedUri
     ? { uri: resolvedUri }
     : null;
+
+  useEffect(() => {
+    setHasError(false);
+    setLoading(false);
+  }, [resolvedUri]);
 
   // Fallback asset when URL is absent or failed to load
   const fallbackAsset =

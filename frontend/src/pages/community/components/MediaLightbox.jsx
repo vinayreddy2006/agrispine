@@ -1,5 +1,6 @@
 import React, { useEffect, useCallback } from 'react';
 import { X, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { resolveMediaUrl } from '../../../utils/mediaUtils';
 
 const MediaLightbox = ({ isOpen, onClose, media = [], initialIndex = 0 }) => {
     const [currentIndex, setCurrentIndex] = React.useState(initialIndex);
@@ -38,6 +39,7 @@ const MediaLightbox = ({ isOpen, onClose, media = [], initialIndex = 0 }) => {
     if (!isOpen || !media || media.length === 0) return null;
 
     const currentItem = media[currentIndex] || media[0];
+    const resolvedUrl = resolveMediaUrl(currentItem.url);
     const total = media.length;
 
     return (
@@ -53,7 +55,7 @@ const MediaLightbox = ({ isOpen, onClose, media = [], initialIndex = 0 }) => {
 
                 <div className="flex items-center gap-2">
                     <a
-                        href={currentItem.url}
+                        href={resolvedUrl}
                         download
                         target="_blank"
                         rel="noreferrer"
@@ -80,7 +82,7 @@ const MediaLightbox = ({ isOpen, onClose, media = [], initialIndex = 0 }) => {
             >
                 {currentItem.type === 'video' ? (
                     <video
-                        src={currentItem.url}
+                        src={resolvedUrl}
                         controls
                         autoPlay
                         playsInline
@@ -88,7 +90,7 @@ const MediaLightbox = ({ isOpen, onClose, media = [], initialIndex = 0 }) => {
                     />
                 ) : (
                     <img
-                        src={currentItem.url}
+                        src={resolvedUrl}
                         alt={`Preview ${currentIndex + 1}`}
                         className="max-h-[82vh] max-w-full rounded-2xl shadow-2xl object-contain animate-in zoom-in-95 duration-150"
                     />

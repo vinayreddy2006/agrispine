@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Play, Maximize2, Image as ImageIcon } from 'lucide-react';
+import { resolveMediaUrl } from '../../../utils/mediaUtils';
 
 const MediaCarousel = ({ media = [], onOpenLightbox, onMediaClick, altTitle = 'Post media' }) => {
     const [currentIndex, setCurrentIndex] = useState(0);
@@ -63,7 +64,7 @@ const MediaCarousel = ({ media = [], onOpenLightbox, onMediaClick, altTitle = 'P
             >
                 {currentItem.type === 'video' ? (
                     <video
-                        src={currentItem.url}
+                        src={resolveMediaUrl(currentItem.url)}
                         controls
                         playsInline
                         preload="metadata"
@@ -72,7 +73,7 @@ const MediaCarousel = ({ media = [], onOpenLightbox, onMediaClick, altTitle = 'P
                     />
                 ) : (
                     <img
-                        src={currentItem.url}
+                        src={resolveMediaUrl(currentItem.url)}
                         alt={`${altTitle} - ${currentIndex + 1}`}
                         className="w-full h-full object-contain cursor-pointer transition-transform duration-200"
                         onClick={(e) => {

@@ -1,6 +1,7 @@
 import Message from "../models/Message.js";
 import Conversation from "../models/Conversation.js";
 import UserRelations from "../models/UserRelations.js";
+import { uploadToCloudinary, getLocalFallbackUrl } from "../utils/cloudinaryUpload.js";
 
 /* =========================================
    CONVERSATION CONTROLLERS
@@ -225,10 +226,11 @@ export const pinMessage = async (req, res) => {
 };
 
 /* UPLOAD FILE CONTROLLER */
-export const uploadMessageFile = (req, res) => {
+export const uploadMessageFile = async (req, res) => {
     try {
         if (!req.file) return res.status(400).json({ error: "No file uploaded" });
-        const fileUrl = `${req.protocol}://${req.get("host")}/uploads/${req.file.filename}`;
+        const cloudUrl = await uploadToCloudinary(req.file.path, req.file.mimetype, "agrispine/chat");
+        const fileUrl = cloudUrl || getLocalFallbackUrl(req, req.file.filename);
         
         res.json({ 
             fileUrl,
@@ -251,7 +253,8 @@ export const updateGroupIcon = async (req, res) => {
         if (!conversation.isGroup) return res.status(400).send("Not a group chat");
         
         if (!req.file) return res.status(400).json({ error: "No file uploaded" });
-        const imageUrl = `${req.protocol}://${req.get("host")}/uploads/${req.file.filename}`;
+        const cloudUrl = await uploadToCloudinary(req.file.path, req.file.mimetype, "agrispine/groups");
+        const imageUrl = cloudUrl || getLocalFallbackUrl(req, req.file.filename);
         
         conversation.groupIcon = imageUrl;
         await conversation.save();

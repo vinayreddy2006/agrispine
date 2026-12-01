@@ -9,6 +9,7 @@ import Swal from 'sweetalert2';
 import api from '../../../utils/api';
 import MediaCarousel from './MediaCarousel';
 import ReportPostModal from './ReportPostModal';
+import { resolveMediaUrl } from '../../../utils/mediaUtils';
 
 // Helper: Relative time formatter
 const formatRelativeTime = (dateString) => {
@@ -411,7 +412,7 @@ const PostCard = ({
                         <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-emerald-500/20 bg-slate-100 dark:bg-slate-700 flex-shrink-0 flex items-center justify-center font-bold text-slate-700 dark:text-slate-200">
                             {post.user?.profileImage ? (
                                 <img
-                                    src={post.user.profileImage}
+                                    src={resolveMediaUrl(post.user.profileImage)}
                                     alt={authorName}
                                     className="w-full h-full object-cover"
                                 />
@@ -766,7 +767,7 @@ const PostCard = ({
                                         <div className="flex items-start gap-2.5">
                                             <div className="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center font-bold text-xs flex-shrink-0 overflow-hidden">
                                                 {comment.profileImage ? (
-                                                    <img src={comment.profileImage} alt="" className="w-full h-full object-cover" />
+                                                    <img src={resolveMediaUrl(comment.profileImage)} alt="" className="w-full h-full object-cover" />
                                                 ) : (
                                                     (comment.name || "U")[0]?.toUpperCase()
                                                 )}

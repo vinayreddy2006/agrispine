@@ -16,8 +16,9 @@ import {
   Dimensions,
   Animated,
   Easing,
+  Keyboard,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import colors from '../../constants/colors';
 import Card from '../../components/Card';
@@ -39,6 +40,7 @@ const SIDEBAR_WIDTH = Math.min(SCREEN_WIDTH * 0.82, 320);
 
 const GramSathiScreen = ({ navigation, route }) => {
   const { t, language } = useTranslation();
+  const insets = useSafeAreaInsets();
   const routeParams = route?.params || {};
 
   // State: sessionId null by default => Always start with a new, empty chat
@@ -108,6 +110,63 @@ const GramSathiScreen = ({ navigation, route }) => {
 
   const flatListRef = useRef(null);
   const recordingTimerRef = useRef(null);
+
+  // Keyboard & dynamic layout tracking (handles Android Clipboard/Emoji toolbar resize + OTA fallback)
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [androidFallbackOffset, setAndroidFallbackOffset] = useState(0);
+  const isKeyboardVisibleRef = useRef(false);
+  const baseWindowHeightRef = useRef(Dimensions.get('window').height);
+  const baseContainerHeightRef = useRef(0);
+  const containerHeightRef = useRef(0);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', (e) => {
+      const kHeight = e?.endCoordinates?.height || 0;
+      isKeyboardVisibleRef.current = true;
+      setIsKeyboardVisible(true);
+      setKeyboardHeight(kHeight);
+
+      if (Platform.OS === 'android') {
+        // Defer slightly so KeyboardAvoidingView / OS resize onLayout settles first
+        setTimeout(() => {
+          const currentWinHeight = Dimensions.get('window').height;
+          const windowShrink = Math.max(0, baseWindowHeightRef.current - currentWinHeight);
+          const containerShrink =
+            baseContainerHeightRef.current > 0 && containerHeightRef.current > 0
+              ? Math.max(0, baseContainerHeightRef.current - containerHeightRef.current)
+              : 0;
+          const effectiveShrink = Math.max(windowShrink, containerShrink);
+
+          if (kHeight > 0 && effectiveShrink < kHeight * 0.4) {
+            setAndroidFallbackOffset(Math.max(0, kHeight - effectiveShrink));
+          } else {
+            setAndroidFallbackOffset(0);
+          }
+        }, 60);
+      } else {
+        setAndroidFallbackOffset(0);
+      }
+
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+    });
+
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      isKeyboardVisibleRef.current = false;
+      setIsKeyboardVisible(false);
+      setKeyboardHeight(0);
+      setAndroidFallbackOffset(0);
+      baseWindowHeightRef.current = Dimensions.get('window').height;
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (route?.params?.initialPrompt) {
@@ -822,7 +881,13 @@ const GramSathiScreen = ({ navigation, route }) => {
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
 
       {/* Top App Header with Left Hamburger Menu */}
-      <View style={styles.customHeader}>
+      <View
+        style={styles.customHeader}
+        onLayout={(e) => {
+          const h = e?.nativeEvent?.layout?.height || 0;
+          if (h > 0 && h !== headerHeight) setHeaderHeight(h);
+        }}
+      >
         <View style={styles.headerLeftSection}>
           <TouchableOpacity
             style={styles.headerIconButton}
@@ -860,8 +925,21 @@ const GramSathiScreen = ({ navigation, route }) => {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? (headerHeight || 90) : 0}
       >
+        <View
+          style={{ flex: 1 }}
+          onLayout={(e) => {
+            const h = e?.nativeEvent?.layout?.height || 0;
+            if (h > 0) {
+              containerHeightRef.current = h;
+              if (!isKeyboardVisibleRef.current) {
+                baseContainerHeightRef.current = h;
+              }
+            }
+          }}
+        >
         {/* Contextual Module Badge */}
         {passedContext && (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 7, backgroundColor: '#ECFDF5', borderBottomWidth: 1, borderBottomColor: '#A7F3D0' }}>
@@ -885,6 +963,7 @@ const GramSathiScreen = ({ navigation, route }) => {
           renderItem={renderMessageItem}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
         />
 
@@ -922,6 +1001,17 @@ const GramSathiScreen = ({ navigation, route }) => {
         )}
 
         {/* Input Bar or Active Voice Recording Bar */}
+        <View
+          style={[
+            styles.bottomComposerWrapper,
+            {
+              backgroundColor: isRecording ? '#fef2f2' : colors.surface,
+              paddingBottom: isKeyboardVisible
+                ? 8 + androidFallbackOffset
+                : Math.max(insets.bottom, 10),
+            },
+          ]}
+        >
         {isRecording ? (
           <View style={styles.recordingBar}>
             <View style={styles.recordingLeft}>
@@ -1006,6 +1096,8 @@ const GramSathiScreen = ({ navigation, route }) => {
             </TouchableOpacity>
           </View>
         )}
+        </View>
+        </View>
       </KeyboardAvoidingView>
 
       {/* ChatGPT-Style Left Sliding Sidebar Overlay */}
@@ -1444,13 +1536,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textPrimary,
   },
-  inputBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
+  bottomComposerWrapper: {
+    zIndex: 20,
+    elevation: 8,
+    flexShrink: 0,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+  },
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 2,
+    backgroundColor: colors.surface,
     gap: 8,
   },
   textInput: {
@@ -1486,7 +1586,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 12,
+    paddingBottom: 4,
     backgroundColor: '#fef2f2',
     borderTopWidth: 1,
     borderTopColor: '#fca5a5',

@@ -6,6 +6,7 @@ import CreateGroupModal from './CreateGroupModal';
 import SearchInput from '../../../components/common/SearchInput';
 import { useState } from 'react';
 import { renderName, getAvatarUrl } from '../../../utils/userUtils';
+import { resolveMediaUrl } from '../../../utils/mediaUtils';
 
 const Sidebar = ({ currentUser, conversations, activeConversation, onSelectConversation, fetchConversations }) => {
     const { t } = useTranslation();
@@ -28,7 +29,7 @@ const Sidebar = ({ currentUser, conversations, activeConversation, onSelectConve
     };
 
     const getChatIcon = (conv) => {
-        if (conv.isGroup) return conv.groupIcon || `https://ui-avatars.com/api/?name=${encodeURIComponent(conv.groupName || 'Group')}&background=random`;
+        if (conv.isGroup) return resolveMediaUrl(conv.groupIcon) || `https://ui-avatars.com/api/?name=${encodeURIComponent(conv.groupName || 'Group')}&background=random`;
         const otherUser = getOtherParticipant(conv);
         return getAvatarUrl(otherUser);
     };

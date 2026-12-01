@@ -1939,7 +1939,7 @@ const styles = StyleSheet.create({
   },
   messageImage: {
     width: 220,
-    height: 160,
+    height: 180,
     borderRadius: 12,
     backgroundColor: '#E2E8F0',
   },

@@ -1,6 +1,7 @@
 import Post from "../models/Post.js";
 import User from "../models/User.js";
 import Report from "../models/Report.js";
+import { uploadToCloudinary, getLocalFallbackUrl } from "../utils/cloudinaryUpload.js";
 
 // Helper: Normalize post for backward compatibility
 const normalizePost = (postDoc, currentUserId) => {
@@ -78,21 +79,21 @@ export const uploadMedia = async (req, res) => {
       return res.status(400).json({ error: "No files uploaded" });
     }
 
-    const host = req.get("host");
-    const protocol = req.protocol;
-
-    const files = req.files.map(file => {
-      const isVideo = file.mimetype.startsWith("video/");
-      const isImage = file.mimetype.startsWith("image/");
-      const type = isVideo ? "video" : isImage ? "image" : "document";
-      return {
-        url: `${protocol}://${host}/uploads/${file.filename}`,
-        type,
-        name: file.originalname,
-        size: file.size,
-        mimeType: file.mimetype
-      };
-    });
+    const files = await Promise.all(
+      req.files.map(async (file) => {
+        const isVideo = file.mimetype.startsWith("video/");
+        const isImage = file.mimetype.startsWith("image/");
+        const type = isVideo ? "video" : isImage ? "image" : "document";
+        const cloudUrl = await uploadToCloudinary(file.path, file.mimetype, "agrispine/community");
+        return {
+          url: cloudUrl || getLocalFallbackUrl(req, file.filename),
+          type,
+          name: file.originalname,
+          size: file.size,
+          mimeType: file.mimetype
+        };
+      })
+    );
 
     res.json({ success: true, files });
   } catch (error) {
